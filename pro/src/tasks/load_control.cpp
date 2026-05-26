@@ -26,7 +26,7 @@ void LoadControl::init(PWMDriver& pwm, const PWMConfig& config) {
     grid_filter_initialized_ = false;
     integral_accumulator_ = 0.0f;
     
-    LOGI(TAG, "Initialized with PI-like control (100ms loop, P+I).");
+    LOGI(TAG, "Initialized with PI-like control (80ms loop, P+I).");
     
     // ===== FIX: Validação de configuração de bandas de temperatura =====
     // Avisa o utilizador sobre conflitos potenciais entre bandas globais e per-canal,
@@ -738,7 +738,7 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
     
     // Peak shaving rate limiter: FAST but tiny steps for smooth control
     static uint32_t last_peak_shave_ms_ = 0;
-    const uint32_t PEAK_SHAVE_INTERVAL_MS = 100;  // 10 adjustments/second for fine control
+    const uint32_t PEAK_SHAVE_INTERVAL_MS = 80;  // 12.5 adjustments/second for fine control
     
     // Using member variables for cross-function access (processSchedules, etc.)
     

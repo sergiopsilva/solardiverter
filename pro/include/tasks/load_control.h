@@ -129,8 +129,8 @@ private:
     bool data_timeout_active_ = false;                   // True when in timeout mode
     
     // ========== PI-LIKE CONTROL IMPROVEMENTS ==========
-    // Fixed control loop interval (100ms for consistent, precise control)
-    static constexpr uint32_t CONTROL_LOOP_MS = 100;     // Fixed 100ms control loop
+    // Fixed control loop interval (80ms for consistent, precise control)
+    static constexpr uint32_t CONTROL_LOOP_MS = 80;      // Fixed 80ms control loop
     uint32_t last_control_loop_ms_ = 0;                  // Last control loop execution
     
     // EMA filter for grid_power (smooths oscillations)
