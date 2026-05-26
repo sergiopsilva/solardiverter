@@ -6,6 +6,7 @@
 #include "system_state.h"
 #include "utils.h"
 #include <cmath>
+#include <time.h>
 
 #define TAG "LOAD"
 
@@ -18,6 +19,7 @@ void LoadControl::init(PWMDriver& pwm, const PWMConfig& config) {
     last_update_ms_ = millis();
     last_data_change_ms_ = millis();  // Initialize to avoid false timeout at startup
     data_timeout_active_ = false;
+    first_reading_received_ = false;  // Boot flag - wait for first power reading before enabling timeout
     previous_mode_ = g_config.pwm.mode;  // Initialize to current mode
     
     // Initialize PI-like control variables
@@ -26,7 +28,92 @@ void LoadControl::init(PWMDriver& pwm, const PWMConfig& config) {
     grid_filter_initialized_ = false;
     integral_accumulator_ = 0.0f;
     
-    LOGI(TAG, "Initialized with PI-like control (80ms loop, P+I).");
+    // FIX: Apply initial PWM for modes that should activate immediately after boot
+    // This prevents delayed activation when waiting for first meter reading
+    bool pwm_applied = false;
+    
+    // BOOST mode (MQTT or global config) - force max duty immediately
+    if (g_system_state.boost_active && g_system_state.boost_duty > 0) {
+        current_duty_ = g_system_state.boost_duty;
+        applyDutyAll();
+        LOGI(TAG, "Initialized in BOOST mode (MQTT) with PWM=%d%% (immediate activation)", 
+             (current_duty_ * 100) / 255);
+        pwm_applied = true;
+    }
+    // MANUAL mode - apply configured duty immediately
+    else if (g_config.pwm.mode == LoadMode::MANUAL && g_config.pwm.manual_duty > 0) {
+        current_duty_ = g_config.pwm.manual_duty;
+        applyDutyAll();
+        LOGI(TAG, "Initialized in MANUAL mode with PWM=%d%% (immediate activation)", 
+             (current_duty_ * 100) / 255);
+        pwm_applied = true;
+    }
+    // Per-channel BOOST - check if any channel needs immediate activation
+    else {
+        for (uint8_t i = 0; i < 4; i++) {
+            if (g_config.pwm.channels[i].enabled && 
+                g_config.pwm.channels[i].mode == LoadMode::BOOST &&
+                g_config.pwm.channels[i].boost_duty > 0) {
+                // At least one channel in BOOST - apply via applyDutyAll()
+                applyDutyAll();
+                LOGI(TAG, "Initialized with per-channel BOOST active (immediate activation)");
+                pwm_applied = true;
+                break;
+            }
+        }
+    }
+    
+    // Check if there's an active schedule that should start immediately
+    if (!pwm_applied && g_config.pwm.mode == LoadMode::AUTO) {
+        time_t now_time = time(nullptr);
+        if (now_time > 100000) {  // Basic sanity check (time is set, not 1970)
+            struct tm timeinfo;
+            localtime_r(&now_time, &timeinfo);
+            
+            // Check all schedules to see if any is active now
+            for (uint8_t i = 0; i < 4; i++) {
+                const ScheduleConfig& sched = g_config.schedules[i];
+                if (!sched.enabled) continue;
+                
+                // Check day of week (0=Sunday, 1=Monday, ..., 6=Saturday)
+                int dow = timeinfo.tm_wday;
+                if (!sched.days[dow]) continue;
+                
+                // Check if current time is within schedule window
+                int now_minutes = timeinfo.tm_hour * 60 + timeinfo.tm_min;
+                int start_minutes = sched.start_hour * 60 + sched.start_minute;
+                int end_minutes = sched.end_hour * 60 + sched.end_minute;
+                
+                bool is_active = false;
+                if (end_minutes > start_minutes) {
+                    // Normal case: e.g., 08:00 - 18:00
+                    is_active = (now_minutes >= start_minutes && now_minutes < end_minutes);
+                } else {
+                    // Overnight case: e.g., 22:00 - 06:00
+                    is_active = (now_minutes >= start_minutes || now_minutes < end_minutes);
+                }
+                
+                if (is_active && sched.duty > 0) {
+                    current_duty_ = sched.duty;
+                    schedule_active_ = true;
+                    schedule_target_channel_ = sched.channel_id;
+                    schedule_target_duty_ = sched.duty;
+                    applyDutyAll();
+                    LOGI(TAG, "Initialized with ACTIVE SCHEDULE #%d: PWM=%d%%, %02d:%02d-%02d:%02d (immediate activation)", 
+                         i + 1, (current_duty_ * 100) / 255, 
+                         sched.start_hour, sched.start_minute, sched.end_hour, sched.end_minute);
+                    pwm_applied = true;
+                    break;  // Only apply first active schedule
+                }
+            }
+        }
+    }
+    
+    if (!pwm_applied) {
+        LOGI(TAG, "Initialized with PI-like control (80ms loop, P+I). Mode: %s",
+             g_config.pwm.mode == LoadMode::AUTO ? "AUTO" : 
+             g_config.pwm.mode == LoadMode::OFF ? "OFF" : "OTHER");
+    }
     
     // ===== FIX: Validação de configuração de bandas de temperatura =====
     // Avisa o utilizador sobre conflitos potenciais entre bandas globais e per-canal,
@@ -252,7 +339,17 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
     // Method 2: Check power.last_update_ms (set by SystemCore when source has fresh data)
     // This catches cases where value doesn't change but source stopped responding
     uint32_t power_data_age = millis() - g_system_state.power.last_update_ms;
-    bool power_data_stale = (g_system_state.power.last_update_ms > 0) && (power_data_age > DATA_TIMEOUT_MS);
+    
+    // Mark first reading received when we get valid data
+    if (!first_reading_received_ && g_system_state.power.last_update_ms > 0 && power_data_age < DATA_TIMEOUT_MS) {
+        first_reading_received_ = true;
+        LOGI(TAG, "First power reading received - timeout protection now active.");
+    }
+    
+    // Only check timeout AFTER first reading received (prevents false timeout during boot/WiFi connection)
+    bool power_data_stale = first_reading_received_ && 
+                            (g_system_state.power.last_update_ms > 0) && 
+                            (power_data_age > DATA_TIMEOUT_MS);
     
     // Clear timeout if source is responding (power.last_update_ms is fresh)
     // We rely on Method 2 only — Method 1 (value-change) gives false positives

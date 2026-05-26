@@ -127,6 +127,7 @@ private:
     // Data timeout safety (60 seconds without new data = PWM 0)
     static constexpr uint32_t DATA_TIMEOUT_MS = 60000;  // 60 seconds
     bool data_timeout_active_ = false;                   // True when in timeout mode
+    bool first_reading_received_ = false;                // True after first valid power reading (prevents timeout during boot)
     
     // ========== PI-LIKE CONTROL IMPROVEMENTS ==========
     // Fixed control loop interval (80ms for consistent, precise control)
