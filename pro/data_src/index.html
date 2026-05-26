@@ -1999,6 +1999,52 @@
                         </div>
                     </div>
                     
+                    <!-- Shelly Pro 3EM Phase Configuration (shows only for Shelly Pro 3EM Gen2/Gen3) -->
+                    <div id="group-shelly-pro-3em-phase" style="display:none; border-top: 1px solid #eee; padding-top: 20px; margin-top: 15px;">
+                        <h4 style="margin-bottom: 15px;">⚡ Configuração de Fases (Shelly Pro 3EM Gen2/Gen3)</h4>
+                        
+                        <div class="form-group">
+                            <label for="shelly_pro_3em_phase_mode" data-i18n="shelly3em_calc_mode">Modo de Cálculo do Excedente</label>
+                            <select id="shelly_pro_3em_phase_mode" name="shelly_pro_3em_phase_mode">
+                                <option value="0" data-i18n="shelly3em_opt_total">TOTAL (Soma das 3 fases) - Portugal</option>
+                                <option value="1" data-i18n="shelly3em_opt_l1">Fase L1 apenas</option>
+                                <option value="2" data-i18n="shelly3em_opt_l2">Fase L2 apenas</option>
+                                <option value="3" data-i18n="shelly3em_opt_l3">Fase L3 apenas</option>
+                                <option value="4" data-i18n="shelly3em_opt_avg">MÉDIA das 3 fases</option>
+                            </select>
+                            <p class="hint" style="margin-top: 5px; font-size: 0.85em; color: #666;">
+                                TOTAL: O que o contador vê (soma entre fases, ideal para PT).<br>
+                                Fase única: Para instalações monofásicas ou leitura conservadora.
+                            </p>
+                        </div>
+                        
+                        <div class="form-group checkbox">
+                            <input type="checkbox" id="shelly_pro_3em_phase_protection" name="shelly_pro_3em_phase_protection" onchange="toggleShellyPro3EMPhaseProtection()">
+                            <label for="shelly_pro_3em_phase_protection" data-i18n="shelly3em_phase_prot">Ativar Proteção de Fase do Diverter</label>
+                        </div>
+                        
+                        <div id="group-pro-diverter-phase-config" style="display:none; background:#fff3cd; padding:12px; margin-top:10px; border-left:3px solid #ffc107; border-radius:4px;">
+                            <p style="margin: 0 0 10px 0; font-size: 0.9em; color: #856404;">
+                                ⚠️ <strong data-i18n="shelly3em_prot_warning">Proteção de Fase: Limita a potência do diverter para não sobrecarregar a fase onde está ligado.</strong>
+                            </p>
+                            <div class="form-group">
+                                <label for="shelly_pro_3em_diverter_phase" data-i18n="shelly3em_diverter_phase">Fase do Diverter</label>
+                                <select id="shelly_pro_3em_diverter_phase" name="shelly_pro_3em_diverter_phase">
+                                    <option value="1">L1</option>
+                                    <option value="2">L2</option>
+                                    <option value="3">L3</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="shelly_pro_3em_diverter_phase_max_w" data-i18n="shelly3em_phase_max">Potência Máxima na Fase (W)</label>
+                                <input type="number" id="shelly_pro_3em_diverter_phase_max_w" name="shelly_pro_3em_diverter_phase_max_w" value="3680" min="100" max="7000" step="10">
+                                <p class="hint" style="margin-top: 5px; font-size: 0.85em; color: #666;">
+                                    Ex: 16A × 230V = 3680W | 20A × 230V = 4600W | 25A × 230V = 5750W
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                    
                     <button type="submit" class="btn btn-primary" style="margin-top: 20px;" data-i18n="save_meters">Guardar Configuração</button>
                 </form>
             </section>

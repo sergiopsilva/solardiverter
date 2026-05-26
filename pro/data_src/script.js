@@ -398,6 +398,13 @@ function applyModelPresets(model, brand, isRestoring = false) {
         shelly3emPhaseGroup.style.display = isShelly3EM ? 'block' : 'none';
     }
     
+    // Shelly Pro 3EM Phase Configuration visibility
+    const shellyPro3emPhaseGroup = document.getElementById('group-shelly-pro-3em-phase');
+    if (shellyPro3emPhaseGroup) {
+        const isShellyPro3EM = model && (model.type === 'shelly_pro_http' || model.type === 'shelly_pro_3em');
+        shellyPro3emPhaseGroup.style.display = isShellyPro3EM ? 'block' : 'none';
+    }
+    
     // Sigenergy hint visibility
     const sigenergyHint = document.getElementById('sigenergy-id-hint');
     if (sigenergyHint) {
@@ -1820,6 +1827,25 @@ function loadConfig() {
                 shelly3emDiverterPhaseMaxW.value = data.shelly_3em_diverter_phase_max_w;
             }
             
+            // Restore Shelly Pro 3EM Phase Configuration
+            const shellyPro3emPhaseMode = document.getElementById('shelly_pro_3em_phase_mode');
+            if (shellyPro3emPhaseMode && data.shelly_pro_3em_phase_mode !== undefined) {
+                shellyPro3emPhaseMode.value = data.shelly_pro_3em_phase_mode;
+            }
+            const shellyPro3emPhaseProtection = document.getElementById('shelly_pro_3em_phase_protection');
+            if (shellyPro3emPhaseProtection) {
+                shellyPro3emPhaseProtection.checked = data.shelly_pro_3em_phase_protection || false;
+                toggleShellyPro3EMPhaseProtection(); // Update visibility
+            }
+            const shellyPro3emDiverterPhase = document.getElementById('shelly_pro_3em_diverter_phase');
+            if (shellyPro3emDiverterPhase && data.shelly_pro_3em_diverter_phase !== undefined) {
+                shellyPro3emDiverterPhase.value = data.shelly_pro_3em_diverter_phase;
+            }
+            const shellyPro3emDiverterPhaseMaxW = document.getElementById('shelly_pro_3em_diverter_phase_max_w');
+            if (shellyPro3emDiverterPhaseMaxW && data.shelly_pro_3em_diverter_phase_max_w !== undefined) {
+                shellyPro3emDiverterPhaseMaxW.value = data.shelly_pro_3em_diverter_phase_max_w;
+            }
+            
             // Restore PWM Multi-Channel Configuration
             const pwmPhaseShift = document.getElementById('pwm_phase_shift');
             if (pwmPhaseShift) pwmPhaseShift.checked = data.pwm_phase_shift !== false;
@@ -3097,6 +3123,12 @@ function toggleDuckDNSFields() {
 function toggleShelly3EMPhaseProtection() {
     const enabled = document.getElementById('shelly_3em_phase_protection')?.checked;
     const fields = document.getElementById('group-diverter-phase-config');
+    if (fields) fields.style.display = enabled ? 'block' : 'none';
+}
+
+function toggleShellyPro3EMPhaseProtection() {
+    const enabled = document.getElementById('shelly_pro_3em_phase_protection')?.checked;
+    const fields = document.getElementById('group-pro-diverter-phase-config');
     if (fields) fields.style.display = enabled ? 'block' : 'none';
 }
 
