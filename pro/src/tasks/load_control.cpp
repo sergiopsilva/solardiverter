@@ -77,12 +77,12 @@ void LoadControl::init(PWMDriver& pwm, const PWMConfig& config) {
                 
                 // Check day of week (0=Sunday, 1=Monday, ..., 6=Saturday)
                 int dow = timeinfo.tm_wday;
-                if (!sched.days[dow]) continue;
+                if (!(sched.days & (1 << dow))) continue;  // Check bitmask
                 
                 // Check if current time is within schedule window
                 int now_minutes = timeinfo.tm_hour * 60 + timeinfo.tm_min;
-                int start_minutes = sched.start_hour * 60 + sched.start_minute;
-                int end_minutes = sched.end_hour * 60 + sched.end_minute;
+                int start_minutes = sched.start_hour * 60 + sched.start_min;
+                int end_minutes = sched.end_hour * 60 + sched.end_min;
                 
                 bool is_active = false;
                 if (end_minutes > start_minutes) {
@@ -93,15 +93,15 @@ void LoadControl::init(PWMDriver& pwm, const PWMConfig& config) {
                     is_active = (now_minutes >= start_minutes || now_minutes < end_minutes);
                 }
                 
-                if (is_active && sched.duty > 0) {
-                    current_duty_ = sched.duty;
+                if (is_active && sched.pwm_duty > 0) {
+                    current_duty_ = sched.pwm_duty;
                     schedule_active_ = true;
                     schedule_target_channel_ = sched.channel_id;
-                    schedule_target_duty_ = sched.duty;
+                    schedule_target_duty_ = sched.pwm_duty;
                     applyDutyAll();
                     LOGI(TAG, "Initialized with ACTIVE SCHEDULE #%d: PWM=%d%%, %02d:%02d-%02d:%02d (immediate activation)", 
                          i + 1, (current_duty_ * 100) / 255, 
-                         sched.start_hour, sched.start_minute, sched.end_hour, sched.end_minute);
+                         sched.start_hour, sched.start_min, sched.end_hour, sched.end_min);
                     pwm_applied = true;
                     break;  // Only apply first active schedule
                 }
