@@ -59,8 +59,30 @@ public:
         
         // Shelly meters (Gen1, Gen2, Gen3, 3EM)
         if (type == "shelly_http") return new ShellyHttpSource(cfg.ip);
-        if (type == "shelly_pro_http") return new ShellyProHttpSource(cfg.ip);
         if (type == "shelly_em_gen3") return new ShellyGen3HttpSource(cfg.ip);
+        
+        // Shelly Pro 3EM (Gen2/Gen3) com suporte a fases - requer config extra de shelly_pro_3em
+        // Nota: Quando usada como source, as opções de fase vêm da config global
+        if (type == "shelly_pro_http" || type == "shelly_pro_3em") {
+            // Este source recebe configuração extra via g_config.shelly_pro_3em
+            extern SystemConfig g_config;
+            return new ShellyProHttpSource(
+                cfg.ip,
+                g_config.shelly_pro_3em.phase_mode,
+                g_config.shelly_pro_3em.diverter_phase,
+                g_config.shelly_pro_3em.diverter_phase_max_w,
+                g_config.shelly_pro_3em.phase_protection_enabled
+            );
+        }
+        // Shelly Pro 3EM como fonte de PV: soma das 3 fases = produção solar (micro-inversores, etc.)
+        if (type == "shelly_pro_3em_pv") {
+            return new ShellyProHttpSource(
+                cfg.ip,
+                PhaseCalcMode::TOTAL,   // sempre soma as 3 fases
+                1, 9999.0f, false,      // sem proteção de fase
+                true                    // pv_mode = true
+            );
+        }
         
         // Shelly 3EM com suporte a fases - requer config extra de shelly_3em
         // Nota: Quando usada como source, as opções de fase vêm da config global

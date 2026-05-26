@@ -74,6 +74,22 @@ struct Shelly3EMConfig {
     bool phase_protection_enabled = false; // Ativar/desativar proteção de fase
 };
 
+// Estrutura de configuração Shelly Pro 3EM (Gen2/Gen3 - mesmas opções que Gen1)
+struct ShellyPro3EMConfig {
+    char ip[16] = "";
+    uint16_t port = 80;
+    bool enabled = false;
+    uint32_t poll_interval_ms = 1000;  // Gen3 pode polling mais rápido (1s)
+    
+    // Camada 1: Cálculo do excedente "económico"
+    PhaseCalcMode phase_mode = PhaseCalcMode::TOTAL;  // 0=TOTAL, 1-3=FASE_X, 4=MÉDIA
+    
+    // Camada 2: Proteção da fase do diverter
+    uint8_t diverter_phase = 1;           // Fase onde está o diverter (1=L1, 2=L2, 3=L3)
+    float diverter_phase_max_w = 3680.0f; // Potência máxima admissível na fase do diverter (ex: 16A x 230V = 3680W)
+    bool phase_protection_enabled = false; // Ativar/desativar proteção de fase
+};
+
 // Estrutura de configuração inversor solar (Modbus)
 struct InversorConfig {
     uint8_t slave_id = 1;
@@ -374,6 +390,7 @@ struct SystemConfig {
     // Configurações legadas (podem ser removidas gradualmente)
     ShellyEMConfig shelly_em;
     Shelly3EMConfig shelly_3em;
+    ShellyPro3EMConfig shelly_pro_3em;  // Shelly Pro 3EM Gen2/Gen3 com mesmas opções do Gen1
     InversorConfig inversor;
     OnofreHANConfig onofre_han;
     PWMConfig pwm;

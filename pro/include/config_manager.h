@@ -226,6 +226,15 @@ public:
         config.shelly_3em.diverter_phase = doc["shelly_3em_diverter_phase"] | 1;
         config.shelly_3em.diverter_phase_max_w = doc["shelly_3em_diverter_phase_max_w"] | 3680.0f;
         config.shelly_3em.phase_protection_enabled = doc["shelly_3em_phase_protection"] | false;
+        
+        // Shelly Pro 3EM (Gen2/Gen3 - mesmas opções que Gen1)
+        strlcpy(config.shelly_pro_3em.ip, doc["shelly_pro_3em_ip"] | "0.0.0.0", sizeof(config.shelly_pro_3em.ip));
+        config.shelly_pro_3em.enabled = doc["shelly_pro_3em_enabled"] | false;
+        // Shelly Pro 3EM Phase Configuration (idêntica ao Gen1)
+        config.shelly_pro_3em.phase_mode = static_cast<PhaseCalcMode>(doc["shelly_pro_3em_phase_mode"] | 0);
+        config.shelly_pro_3em.diverter_phase = doc["shelly_pro_3em_diverter_phase"] | 1;
+        config.shelly_pro_3em.diverter_phase_max_w = doc["shelly_pro_3em_diverter_phase_max_w"] | 3680.0f;
+        config.shelly_pro_3em.phase_protection_enabled = doc["shelly_pro_3em_phase_protection"] | false;
 
         // PWM & Load Mode
         config.pwm.mode = static_cast<LoadMode>(doc["pwm_mode"] | static_cast<int>(LoadMode::OFF));
@@ -515,6 +524,12 @@ public:
         doc["shelly_3em_diverter_phase"] = config.shelly_3em.diverter_phase;
         doc["shelly_3em_diverter_phase_max_w"] = config.shelly_3em.diverter_phase_max_w;
         doc["shelly_3em_phase_protection"] = config.shelly_3em.phase_protection_enabled;
+        doc["shelly_pro_3em_ip"] = config.shelly_pro_3em.ip;
+        doc["shelly_pro_3em_enabled"] = config.shelly_pro_3em.enabled;
+        doc["shelly_pro_3em_phase_mode"] = static_cast<int>(config.shelly_pro_3em.phase_mode);
+        doc["shelly_pro_3em_diverter_phase"] = config.shelly_pro_3em.diverter_phase;
+        doc["shelly_pro_3em_diverter_phase_max_w"] = config.shelly_pro_3em.diverter_phase_max_w;
+        doc["shelly_pro_3em_phase_protection"] = config.shelly_pro_3em.phase_protection_enabled;
         doc["pwm_mode"] = static_cast<int>(config.pwm.mode);
         doc["pwm_manual_duty"] = config.pwm.manual_duty;
         doc["pwm_max_duty"] = config.pwm.max_duty;
