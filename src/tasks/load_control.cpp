@@ -503,7 +503,7 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
     
     // Peak shaving rate limiter: FAST but tiny steps for smooth control
     static uint32_t last_peak_shave_ms_ = 0;
-    const uint32_t PEAK_SHAVE_INTERVAL_MS = 100;  // 10 adjustments/second for fine control
+    const uint32_t PEAK_SHAVE_INTERVAL_MS = 80;  // 12.5 adjustments/second for fine control
     
     // Using member variables for cross-function access (processSchedules, etc.)
     
@@ -1017,19 +1017,19 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
     // ========== END MIN_TEMP RAPID DESCENT ==========
     
     // ========== DYNAMIC RATE LIMITER ==========
-    // - Far from target: fast adjustments (200ms) for quick ramp
-    // - Near setpoint: slow adjustments (800ms) for stable fine-tuning
+    // - Far from target: fast adjustments (150ms) for quick ramp
+    // - Near setpoint: slow adjustments (380ms) for stable fine-tuning
     static uint32_t last_pwm_adjust_ms_ = 0;
     uint32_t pwm_interval_ms;
     
     if (abs_deviation > 1000.0f) {
-        pwm_interval_ms = 150;   // Very far: fastest ramp (6.7 adj/sec)
+        pwm_interval_ms = 120;   // Very far: fastest ramp (8.3 adj/sec)
     } else if (abs_deviation > 500.0f) {
-        pwm_interval_ms = 200;   // Far from target: fast ramp (5 adj/sec)
+        pwm_interval_ms = 150;   // Far from target: fast ramp (6.7 adj/sec)
     } else if (abs_deviation > 200.0f) {
-        pwm_interval_ms = 350;   // Approaching: medium speed (3 adj/sec)
+        pwm_interval_ms = 270;   // Approaching: medium speed (3.7 adj/sec)
     } else {
-        pwm_interval_ms = 500;   // Near setpoint: fine-tune (2 adj/sec)
+        pwm_interval_ms = 380;   // Near setpoint: fine-tune (2.6 adj/sec)
     }
     
     uint32_t now_ms = millis();
