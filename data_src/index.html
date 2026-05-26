@@ -1,0 +1,1650 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SolarDiverter</title>
+    <link rel="stylesheet" href="style.css?v=131">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1 data-i18n="app_title">☀️ SolarDiverter</h1>
+            <p data-i18n="app_subtitle">Desviador Inteligente de Energia Solar para ESP32</p>
+            <p id="system-clock" style="font-size: 0.9rem; margin-top: 5px; opacity: 0.9; font-weight: bold; background: rgba(255,255,255,0.2); display: inline-block; padding: 2px 12px; border-radius: 4px;"><span id="clock-date">--/--/----</span> &nbsp; <span id="clock-time">--:--:--</span></p>
+        </header>
+
+        <nav class="tabs">
+            <button class="tab-button active" onclick="switchTab('status')" data-i18n="tab_status">Estado</button>
+            <button class="tab-button" onclick="switchTab('meters')" data-i18n="tab_meters">Contadores</button>
+            <button class="tab-button" onclick="switchTab('power-settings')" data-i18n="tab_power">Energia</button>
+            <button class="tab-button" onclick="switchTab('sensors')" data-i18n="tab_temperature">Temperatura</button>
+            <button class="tab-button" onclick="switchTab('config')" data-i18n="tab_mqtt">MQTT</button>
+            <button class="tab-button" onclick="switchTab('network')" data-i18n="tab_network">Rede</button>
+            <button class="tab-button" onclick="switchTab('system')" data-i18n="tab_system">Sistema</button>
+            <button class="tab-button" onclick="switchTab('logs')" data-i18n="tab_logs">Registos</button>
+            <button class="tab-button" onclick="switchTab('about')" data-i18n="tab_about">Sobre</button>
+            <button class="tab-button red" onclick="rebootDevice()" data-i18n="restart">Reiniciar</button>
+        </nav>
+
+        <!-- Tab: Status -->
+        <div id="status" class="tab-content active">
+            <!-- LITE Activation Banner -->
+            <div id="pro-banner" style="display:none; margin-bottom: 15px; padding: 14px 18px; background: linear-gradient(135deg, #ff9800, #f57c00); color: white; border-radius: 8px; text-align: center; box-shadow: 0 2px 8px rgba(255,152,0,0.3);">
+                <strong>🔒 Dispositivo não ativado</strong> — O modo AUTO e os agendamentos estão inativos.<br>
+                <span style="font-size: 0.9em; opacity: 0.95;">Dirija-se à aba <strong>Sistema</strong> para efetuar a ativação.</span>
+            </div>
+            <section class="card">                <h2 data-i18n="system_status">Estado do Sistema</h2>
+                <div class="status-grid-with-mode">
+                    <div class="status-grid-left">
+                        <div class="status-item">
+                            <span class="label" data-i18n="wifi_status">Estado WiFi</span>
+                            <span id="wifi-status" class="value offline">Offline</span>
+                            <span id="device-ip" class="value" style="font-size: 0.85em; opacity: 0.8;"></span>
+                        </div>
+                        <div class="status-item">
+                            <span class="label" data-i18n="mqtt">MQTT</span>
+                            <span id="mqtt-status" class="value offline" data-i18n="disconnected">Desligado</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="label" data-i18n="data_source">Fonte de Dados</span>
+                            <span id="source-type" class="value">--</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="label" data-i18n="uptime">Tempo Activo</span>
+                            <span id="uptime" class="value">0h 0m</span>
+                        </div>
+                    </div>
+                    <div class="mode-panel">
+                        <span class="label" data-i18n="mode">Modo</span>
+                        <div class="mode-buttons-vertical">
+                            <button id="mode-btn-off" class="mode-btn-v" onclick="setMode(0)" data-i18n="mode_off">Desligado</button>
+                            <button id="mode-btn-auto" class="mode-btn-v" onclick="setMode(1)" data-i18n="mode_auto">Automático</button>
+                            <button id="mode-btn-manual" class="mode-btn-v" onclick="setMode(2)" data-i18n="mode_manual">Manual</button>
+                        </div>
+                    </div>
+                </div>
+                <!-- Schedule Active Alert -->
+                <div id="schedule-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: #fff3cd; color: #856404; border: 1px solid #ffeeba; border-radius: 4px; text-align: center;">
+                    <strong data-i18n="schedule_active">🕒 AGENDAMENTO ACTIVO</strong><br>
+                    <span data-i18n="schedule_override">Carregamento automático substituído pelo agendamento.</span>
+                </div>
+                <!-- Min Temp Safety Alert -->
+                <div id="min-temp-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; border-radius: 4px; text-align: center;">
+                    <strong>🌡️ SEGURANÇA TEMP. MÍNIMA ACTIVA</strong><br>
+                    <span>Aquecimento forçado - temperatura da água abaixo do mínimo.</span>
+                </div>
+                <!-- Data Timeout Alert -->
+                <div id="data-timeout-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; border-radius: 4px; text-align: center;">
+                    <strong data-i18n="data_timeout_title">⚠️ SEM LEITURAS DE ENERGIA</strong><br>
+                    <span data-i18n="data_timeout_desc">Sem dados há mais de 60s. PWM desligado por segurança. A tentar restabelecer...</span>
+                </div>
+                <!-- Thermal Cutoff Alert -->
+                <div id="thermal-cutoff-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; border-radius: 4px; text-align: center;">
+                    <strong data-i18n="thermal_cutoff_title">🔥 PROTEÇÃO TÉRMICA ATIVA</strong><br>
+                    <span data-i18n="thermal_cutoff_desc">TRIAC sobreaquecido. PWM desligado por segurança. Aguarde arrefecimento...</span>
+                </div>
+                <!-- Schedule Sensor Fail Alert -->
+                <div id="schedule-sensor-fail-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: #fff3cd; color: #856404; border: 1px solid #ffeeba; border-radius: 4px; text-align: center;">
+                    <strong data-i18n="schedule_sensor_fail_title">⚠️ SENSOR TEMPERATURA FALHOU</strong><br>
+                    <span data-i18n="schedule_sensor_fail_desc">Agendamento ativo sem controlo de temperatura. PWM fixo em uso.</span>
+                </div>
+                <!-- Source Error Alert -->
+                <div id="source-error-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: #fff3cd; color: #856404; border: 1px solid #ffeeba; border-radius: 4px; text-align: center;">
+                    <strong data-i18n="source_error_title">⚠️ ERRO NO DATA SOURCE</strong><br>
+                    <span data-i18n="source_error_desc">Sem leitura do data source. Verifique o IP e a configuração na aba Configurações.</span>
+                </div>
+            </section>
+
+            <section class="card">
+                <h2 data-i18n="energy_flow">Fluxo de Energia</h2>
+                <div class="energy-flow-container">
+                    <div class="flow">
+                        <!-- PV -->
+                        <div class="flow-box" style="grid-area: pv;">
+                            ☀️ <span data-i18n="flow_pv">PV</span>
+                            <span id="gauge-pv-val" class="gauge-value">0 W</span>
+                            <div class="gauge-bar gauge-pv"><div id="gauge-pv" class="gauge-fill"></div></div>
+                        </div>
+                        <div id="line-pv" class="flow-line-vertical flow-inactive" style="grid-area: v1;"><span id="val-pv">0 W</span></div>
+
+                        <!-- Rede → Casa -->
+                        <div class="flow-box" style="grid-area: rede;">
+                            ⚡ <span data-i18n="flow_grid">Rede</span>
+                            <span id="gauge-grid-val" class="gauge-value">0 W</span>
+                            <div class="gauge-bar gauge-bidirectional"><div id="gauge-grid" class="gauge-fill-center"></div></div>
+                        </div>
+                        <div id="line-grid" class="flow-line flow-inactive" style="grid-area: l1;"><span id="val-grid">0 W</span></div>
+
+                        <!-- Casa -->
+                        <div class="flow-box" style="grid-area: casa;">
+                            🏠 <span data-i18n="flow_house">Casa</span>
+                            <span id="gauge-house-val" class="gauge-value gauge-house-text">0 W</span>
+                        </div>
+
+                        <!-- Casa ↔ Inversor -->
+                        <div id="line-inv" class="flow-line flow-inactive" style="grid-area: l2;"><span id="val-inv"></span></div>
+
+                        <!-- Inversor -->
+                        <div class="flow-box" style="grid-area: inversor;">
+                            <span id="inversor-icon" class="inversor-icon">🔁</span> <span data-i18n="flow_inverter">Inversor</span>
+                            <span id="gauge-inv-val" class="gauge-value">0 W</span>
+                        </div>
+
+                        <!-- Inversor ↔ Bateria -->
+                        <div id="line-batt" class="flow-line flow-inactive" style="grid-area: l3;"><span id="val-batt">0 W</span></div>
+
+                        <!-- Bateria -->
+                        <div class="flow-box" style="grid-area: bateria;">
+                            🔋 <span data-i18n="flow_battery">Bateria</span>
+                            <span id="val-soc" class="flow-soc">SOC: --%</span>
+                            <div class="gauge-bar gauge-battery"><div id="gauge-batt" class="gauge-fill"></div></div>
+                        </div>
+
+                        <!-- Casa → Diverter -->
+                        <div id="line-diverter" class="flow-line-vertical flow-inactive" style="grid-area: v2;"><span id="val-pwm">0%</span></div>
+
+                        <!-- Diverter -->
+                        <div class="flow-box" style="grid-area: diverter;">
+                            🤖 <span data-i18n="flow_diverter">Diverter</span>
+                            <span id="gauge-div-val" class="gauge-value">0%</span>
+                            <div class="gauge-bar gauge-diverter"><div id="gauge-diverter" class="gauge-fill"></div></div>
+                            <div id="flow-temp-triac" class="flow-temp-inline" style="display:none;">
+                                <span class="temp-inline-icon">🌡️</span><span id="flow-temp-triac-value" class="temp-inline-value">--°C</span>
+                            </div>
+                        </div>
+
+                        <!-- Diverter → Resistência -->
+                        <div id="line-res" class="flow-line flow-inactive" style="grid-area: l4;"><span id="val-res">0 W</span></div>
+
+                        <!-- Resistência -->
+                        <div class="flow-box flow-box-res" style="grid-area: resistencia;">
+                            <div class="res-header">♨️ <span data-i18n="flow_resistance">Resistência</span></div>
+                            <div class="res-content">
+                                <div class="res-bar-row">
+                                    <span id="gauge-res-val" class="gauge-value">0 W</span>
+                                    <div class="gauge-bar gauge-res"><div id="gauge-res" class="gauge-fill"></div></div>
+                                </div>
+                            </div>
+                            <div id="flow-temp-water" class="flow-temp-inline" style="display:none;">
+                                <span class="temp-inline-icon">🌡️</span><span id="flow-temp-value" class="temp-inline-value">--°C</span>
+                            </div>
+                        </div>
+
+                        <!-- Sensores de Temperatura Extras -->
+                        <div id="flow-temps-row" class="flow-temps-row" style="grid-area: temps; display:none;">
+                            <div id="flow-temp-env-box" class="flow-temp-box" style="display:none;">
+                                <span class="temp-box-icon">🌡️</span>
+                                <span id="flow-temp-env-label" class="temp-box-label" data-i18n="ambient">Ambiente</span>
+                                <span id="flow-temp-env-value" class="temp-box-value">--°C</span>
+                            </div>
+                            <div id="flow-temp-extra-box" class="flow-temp-box" style="display:none;">
+                                <span class="temp-box-icon">🌡️</span>
+                                <span id="flow-temp-extra-label" class="temp-box-label" data-i18n="temp_extra">Extra</span>
+                                <span id="flow-temp-extra-value" class="temp-box-value">--°C</span>
+                            </div>
+                            <div id="flow-temp-extra2-box" class="flow-temp-box" style="display:none;">
+                                <span class="temp-box-icon">🌡️</span>
+                                <span id="flow-temp-extra2-label" class="temp-box-label" data-i18n="temp_extra2">Extra 2</span>
+                                <span id="flow-temp-extra2-value" class="temp-box-value">--°C</span>
+                            </div>
+                            <div id="flow-temp-extra3-box" class="flow-temp-box" style="display:none;">
+                                <span class="temp-box-icon">🌡️</span>
+                                <span id="flow-temp-extra3-label" class="temp-box-label" data-i18n="temp_extra3">Extra 3</span>
+                                <span id="flow-temp-extra3-value" class="temp-box-value">--°C</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            
+            <!-- Potências por Fase (só visível para sistemas trifásicos) -->
+            <section id="phase-power-section" class="card" style="display:none; padding: 12px;">
+                <h2 style="margin-bottom: 10px;" data-i18n="phase_power_title">⚡ Potência por Fase</h2>
+                <div class="power-grid" style="grid-template-columns: repeat(4, 1fr);">
+                    <div class="power-item">
+                        <span class="label">L1</span>
+                        <span id="phase1-power" class="value large">0 W</span>
+                    </div>
+                    <div class="power-item">
+                        <span class="label">L2</span>
+                        <span id="phase2-power" class="value large">0 W</span>
+                    </div>
+                    <div class="power-item">
+                        <span class="label">L3</span>
+                        <span id="phase3-power" class="value large">0 W</span>
+                    </div>
+                    <div class="power-item">
+                        <span class="label" data-i18n="phase_margin">Margem Fase</span>
+                        <span id="phase-margin" class="value large">-- W</span>
+                    </div>
+                </div>
+                <div id="phase-balance-bar" style="margin-top: 10px;">
+                    <div style="display: flex; justify-content: space-between; font-size: 0.85em; margin-bottom: 3px;">
+                        <span data-i18n="phase_imbalance">Desequilíbrio de Fases</span>
+                        <span id="phase-imbalance-pct">0%</span>
+                    </div>
+                    <div style="background: #e0e0e0; height: 8px; border-radius: 4px; overflow: hidden;">
+                        <div id="phase-imbalance-bar" style="height: 100%; width: 0%; background: linear-gradient(90deg, #4CAF50, #FFC107, #F44336); transition: width 0.3s;"></div>
+                    </div>
+                </div>
+            </section>
+        </div>
+        <!-- Tab: Temperature Settings (Sensors) -->
+        <div id="sensors" class="tab-content">
+            <section class="card">
+                <h2 data-i18n="temp_sensors">Sensores de Temperatura</h2>
+                <div class="form-group">
+                    <button type="button" onclick="scanSensors()" class="btn" data-i18n="scan_sensors">Procurar Sensores</button>
+                    <p class="hint" data-i18n="scan_sensors_hint">Clique para encontrar sensores DS18B20 ligados</p>
+                </div>
+                
+                <div class="form-group">
+                    <label for="sensor-water" data-i18n="water_sensor">Sensor do Termoacumulador</label>
+                    <select id="sensor-water">
+                        <option value="" data-i18n="select_sensor">-- Seleccione Sensor --</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="sensor-triac" data-i18n="triac_sensor">Sensor do Triac</label>
+                    <select id="sensor-triac">
+                        <option value="" data-i18n="select_sensor">-- Seleccione Sensor --</option>
+                    </select>
+                </div>
+
+
+                <div class="form-group" id="sensor-env-group">
+                    <label for="sensor-env" data-i18n="ambient_sensor">Sensor Ambiente</label>
+                    <select id="sensor-env">
+                        <option value="" data-i18n="select_sensor">-- Seleccione Sensor --</option>
+                    </select>
+                </div>
+
+                <!-- Extra Temperature Sensors (dropdown consolidated) -->
+                <div class="form-group">
+                    <label for="sensor-extra-select" data-i18n="extra_sensors">Sensores Extra</label>
+                    <select id="sensor-extra-select" onchange="showExtraSensorConfig()">
+                        <option value="0" data-i18n="no_extra_sensors">Sem sensores extra</option>
+                        <option value="1">1 Sensor Extra</option>
+                        <option value="2">2 Sensores Extra</option>
+                        <option value="3">3 Sensores Extra</option>
+                    </select>
+                </div>
+
+                <!-- Extra 1 Sensor (hidden by default) -->
+                <div class="form-group extra-sensor-config" id="sensor-extra1-config" style="display:none; margin-left: 20px; padding-left: 15px; border-left: 3px solid #ddd;">
+                    <label for="sensor-extra-name" data-i18n="extra_sensor_name">Nome do Sensor Extra 1</label>
+                    <input type="text" id="sensor-extra-name" name="sensor_extra_name" placeholder="Sensor Extra" data-i18n-placeholder="extra_sensor_name" maxlength="24">
+                    <label for="sensor-extra" data-i18n="temp_extra" style="margin-top: 10px;">Endereço do Sensor</label>
+                    <select id="sensor-extra">
+                        <option value="" data-i18n="select_sensor">-- Seleccione Sensor --</option>
+                    </select>
+                </div>
+
+                <!-- Extra 2 Sensor (hidden by default) -->
+                <div class="form-group extra-sensor-config" id="sensor-extra2-config" style="display:none; margin-left: 20px; padding-left: 15px; border-left: 3px solid #ddd;">
+                    <label for="sensor-extra2-name" data-i18n="extra2_sensor_name">Nome do Sensor Extra 2</label>
+                    <input type="text" id="sensor-extra2-name" name="sensor_extra2_name" placeholder="Extra 2" maxlength="24">
+                    <label for="sensor-extra2" data-i18n="temp_extra2" style="margin-top: 10px;">Endereço do Sensor</label>
+                    <select id="sensor-extra2">
+                        <option value="" data-i18n="select_sensor">-- Seleccione Sensor --</option>
+                    </select>
+                </div>
+
+                <!-- Extra 3 Sensor (hidden by default) -->
+                <div class="form-group extra-sensor-config" id="sensor-extra3-config" style="display:none; margin-left: 20px; padding-left: 15px; border-left: 3px solid #ddd;">
+                    <label for="sensor-extra3-name" data-i18n="extra3_sensor_name">Nome do Sensor Extra 3</label>
+                    <input type="text" id="sensor-extra3-name" name="sensor_extra3_name" placeholder="Extra 3" maxlength="24">
+                    <label for="sensor-extra3" data-i18n="temp_extra3" style="margin-top: 10px;">Endereço do Sensor</label>
+                    <select id="sensor-extra3">
+                        <option value="" data-i18n="select_sensor">-- Seleccione Sensor --</option>
+                    </select>
+                </div>
+
+                <!-- Temperature Band Control -->
+                <h3 data-i18n="temp_band_control">Controlo por Banda de Temperatura</h3>
+                <p class="hint" data-i18n="temp_band_hint">Limita o PWM com base na temperatura da água (requer sensor válido)</p>
+                
+                <!-- AUTO Mode Temperature Band -->
+                <div class="form-group">
+                    <label for="auto_temp_band_enabled">
+                        <input type="checkbox" id="auto_temp_band_enabled" name="auto_temp_band_enabled">
+                        <span data-i18n="auto_temp_band_enable">Activar banda de temperatura (AUTO)</span>
+                    </label>
+                </div>
+                <div class="form-group" style="display: flex; gap: 10px;">
+                    <div style="flex: 1;">
+                        <label for="auto_temp_min" data-i18n="temp_min_label">Temp. Mín. (°C)</label>
+                        <select id="auto_temp_min" name="auto_temp_min">
+                            <option value="30">30</option>
+                            <option value="35">35</option>
+                            <option value="40" selected>40</option>
+                            <option value="45">45</option>
+                            <option value="50">50</option>
+                            <option value="55">55</option>
+                            <option value="60">60</option>
+                        </select>
+                    </div>
+                    <div style="flex: 1;">
+                        <label for="auto_temp_max" data-i18n="temp_max_label">Temp. Máx. (°C)</label>
+                        <select id="auto_temp_max" name="auto_temp_max">
+                            <option value="50">50</option>
+                            <option value="55">55</option>
+                            <option value="60">60</option>
+                            <option value="65" selected>65</option>
+                            <option value="70">70</option>
+                            <option value="75">75</option>
+                            <option value="80">80</option>
+                            <option value="85">85</option>
+                        </select>
+                    </div>
+                </div>
+                <p class="hint" data-i18n="auto_temp_band_desc">Abaixo do mínimo: força PWM ligado. Acima do máximo: força PWM desligado.</p>
+                
+                <!-- MANUAL Mode Temperature Band -->
+                <div class="form-group">
+                    <label for="manual_temp_band_enabled">
+                        <input type="checkbox" id="manual_temp_band_enabled" name="manual_temp_band_enabled">
+                        <span data-i18n="manual_temp_band_enable">Activar banda de temperatura (MANUAL)</span>
+                    </label>
+                </div>
+                <div class="form-group" style="display: flex; gap: 10px;">
+                    <div style="flex: 1;">
+                        <label for="manual_temp_min" data-i18n="temp_min_label">Temp. Mín. (°C)</label>
+                        <select id="manual_temp_min" name="manual_temp_min">
+                            <option value="30">30</option>
+                            <option value="35">35</option>
+                            <option value="40" selected>40</option>
+                            <option value="45">45</option>
+                            <option value="50">50</option>
+                            <option value="55">55</option>
+                            <option value="60">60</option>
+                        </select>
+                    </div>
+                    <div style="flex: 1;">
+                        <label for="manual_temp_max" data-i18n="temp_max_label">Temp. Máx. (°C)</label>
+                        <select id="manual_temp_max" name="manual_temp_max">
+                            <option value="50">50</option>
+                            <option value="55">55</option>
+                            <option value="60">60</option>
+                            <option value="65" selected>65</option>
+                            <option value="70">70</option>
+                            <option value="75">75</option>
+                            <option value="80">80</option>
+                            <option value="85">85</option>
+                        </select>
+                    </div>
+                </div>
+                <p class="hint" data-i18n="manual_temp_band_desc">Abaixo do mínimo: força PWM máximo. Acima do máximo: força PWM 0%.</p>
+
+                <!-- Water Heater Sensor Safety -->
+                <h3 data-i18n="min_temp_safety_title">Temperatura Mínima de Segurança</h3>
+                <div class="form-group">
+                    <label for="min_temp_enabled">
+                        <input type="checkbox" id="min_temp_enabled" name="min_temp_enabled">
+                        <span data-i18n="min_temp_enabled_label">Activar segurança de temperatura mínima</span>
+                    </label>
+                </div>
+                <div class="form-group">
+                    <label for="min_temp_water" data-i18n="min_temp_water_label">Temperatura mínima (°C)</label>
+                    <select id="min_temp_water" name="min_temp_water">
+                        <option value="30">30</option>
+                        <option value="35">35</option>
+                        <option value="40">40</option>
+                        <option value="45" selected>45</option>
+                        <option value="50">50</option>
+                        <option value="55">55</option>
+                        <option value="60">60</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="min_temp_hysteresis" data-i18n="min_temp_hysteresis_label">Histerese (°C)</label>
+                    <select id="min_temp_hysteresis" name="min_temp_hysteresis">
+                        <option value="1">1</option>
+                        <option value="2">2</option>
+                        <option value="3" selected>3</option>
+                        <option value="4">4</option>
+                        <option value="5">5</option>
+                        <option value="6">6</option>
+                        <option value="7">7</option>
+                        <option value="8">8</option>
+                        <option value="9">9</option>
+                        <option value="10">10</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="min_temp_pwm">PWM (%)</label>
+                    <select id="min_temp_pwm" name="min_temp_pwm">
+                        <option value="0">0</option>
+                        <option value="10">10</option>
+                        <option value="20">20</option>
+                        <option value="30">30</option>
+                        <option value="40">40</option>
+                        <option value="50">50</option>
+                        <option value="60">60</option>
+                        <option value="70">70</option>
+                        <option value="80">80</option>
+                        <option value="90">90</option>
+                        <option value="100" selected>100</option>
+                    </select>
+                    <p class="hint" data-i18n="min_temp_pwm_hint">Valor PWM a aplicar quando activo (0-100%)</p>
+                </div>
+
+                <h3 data-i18n="thermal_protection">Protecção Térmica</h3>
+                <div class="form-group">
+                    <label for="triac-max-temp" data-i18n="max_triac_temp">Temp. Máx. Triac (°C) (Segurança)</label>
+                    <select id="triac-max-temp">
+                        <option value="45">45</option>
+                        <option value="50">50</option>
+                        <option value="55">55</option>
+                        <option value="60" selected>60</option>
+                        <option value="65">65</option>
+                        <option value="70">70</option>
+                        <option value="75">75</option>
+                        <option value="80">80</option>
+                        <option value="85">85</option>
+                    </select>
+                    <p class="hint" data-i18n="triac_protection_hint">Se o Triac atingir esta temperatura, a carga é desactivada até arrefecer 5°C.</p>
+                </div>
+                
+                <button type="button" class="btn btn-primary" onclick="saveTempTab()" style="width:100%; margin-top:15px; padding:12px;" data-i18n="save_temp_settings">Guardar Definições de Temperatura</button>
+            </section>
+        </div>
+        <!-- Tab: Power Settings -->
+        <div id="power-settings" class="tab-content">
+            <section class="card">
+                <h2 data-i18n="control_mode">Modo de Controlo</h2>
+                <div class="control-mode-block">
+                    <div class="mode-options">
+                        <label class="mode-option">
+                            <input type="radio" name="pwm_mode" value="0">
+                            <span class="mode-label" data-i18n="mode_off">Desligado</span>
+                        </label>
+                        <label class="mode-option">
+                            <input type="radio" name="pwm_mode" value="1" checked>
+                            <span class="mode-label" data-i18n="mode_auto">Automático</span>
+                        </label>
+                        <label class="mode-option">
+                            <input type="radio" name="pwm_mode" value="2">
+                            <span class="mode-label" data-i18n="mode_manual">Manual</span>
+                        </label>
+                    </div>
+                    <div id="manual-control" class="slider-block slider-inactive">
+                        <label><span data-i18n="manual_power">Potência Manual</span>: <span id="manual-val">0</span>%</label>
+                        <input type="range" id="pwm_manual_duty" name="pwm_manual_duty" min="0" max="255" value="0">
+                    </div>
+                    <div id="auto-limit" class="slider-block slider-inactive">
+                        <label><span data-i18n="auto_max_power">Potência Máx. Auto</span>: <span id="auto-limit-val">100</span>%</label>
+                        <input type="range" id="pwm_max_duty" name="pwm_max_duty" min="0" max="255" value="255">
+                    </div>
+                </div>
+            </section>
+
+            <section class="card">
+                <h2 data-i18n="control_params">Parâmetros de Controlo</h2>
+                <form id="control-form">
+                    <div class="form-group">
+                        <label for="threshold" data-i18n="excess_threshold">Limiar de Exportação (W)</label>
+                        <input type="number" id="threshold" name="excess_power_threshold_w" value="50" step="10">
+                        <p class="hint" data-i18n="excess_threshold_hint">Potência alvo da rede. +50W = exportar 50W, 0W = exportação zero, -50W = permitir 50W importação.</p>
+                    </div>
+                    <div class="form-group">
+                        <label for="hysteresis"><span data-i18n="hysteresis">Histerese (W)</span> <small style="color:#888" data-i18n="hysteresis_low_freq">— só modo ≤20Hz</small></label>
+                        <input type="number" id="hysteresis" name="hysteresis_w" value="30" step="10" min="10">
+                        <p class="hint" data-i18n="hysteresis_hint">Banda morta para zero-crossing (≤20Hz). No modo alta resolução (>20Hz) a banda morta é automática.</p>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="rated_load" data-i18n="rated_load">Potência Nominal da Carga (W)</label>
+                        <input type="number" id="rated_load" name="pwm_rated_load_w" value="2000">
+                    </div>
+                     <div class="form-group">
+                        <label for="max_import" data-i18n="max_grid_power">Importação Máx. da Rede (W)</label>
+                        <input type="number" id="max_import" name="max_import_power_w" value="4000">
+                        <p class="hint" data-i18n="max_import_hint">Limita PWM se a importação ultrapassar este valor.</p>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="pwm_frequency" data-i18n="pwm_frequency">Frequência PWM (Hz)</label>
+                        <select id="pwm_frequency" name="pwm_frequency">
+                            <option value="10" data-i18n="pwm_freq_default">10 Hz (Padrão)</option>
+                            <option value="12.5">12.5 Hz</option>
+                            <option value="25">25 Hz</option>
+                            <option value="50">50 Hz</option>
+                            <option value="100">100 Hz</option>
+                            <option value="500">500 Hz</option>
+                            <option value="3000">3000 Hz</option>
+                        </select>
+                        <p class="hint" data-i18n="pwm_frequency_hint">Frequência para SSR/Triac.</p>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Multi-Channel PWM Configuration (PRO only - hidden in LITE) -->
+            <section class="card" style="display:none">
+                <h2 data-i18n="pwm_multi_title">🔌 Canais PWM Adicionais (2–4)</h2>
+                <p class="hint" data-i18n="pwm_multi_hint">Canais extra para cargas adicionais (GPIO 26, 33, 5). O Canal 1 (GPIO 25) é configurado nos <em>Parâmetros de Controlo</em> acima.</p>
+                
+                <div class="form-group">
+                    <label>
+                        <input type="checkbox" id="pwm_phase_shift" name="pwm_phase_shift" checked>
+                        <span>Desfasamento entre canais</span>
+                    </label>
+                    <p class="hint">Evita ativação simultânea das cargas, reduzindo picos de corrente.</p>
+                </div>
+
+                <div class="form-group" style="border-top:1px solid var(--border-color, #444); padding-top:12px; margin-top:12px;">
+                    <label>
+                        <input type="checkbox" id="pwm_cascade_enabled" name="pwm_cascade_enabled">
+                        <span data-i18n="pwm_cascade_enabled"><strong>Cascata multi-canal (distribuição automática)</strong></span>
+                    </label>
+                    <p class="hint" data-i18n="pwm_cascade_hint">Quando ativo, o excedente solar enche o canal 1 até ao limiar de transbordo, depois passa para o canal 2, etc. Permite controlar várias cargas em sequência (ex.: cilindro → climatização → carro).</p>
+                </div>
+
+                <div id="pwm-channels-container">
+                    <!-- Canal 0 -->
+                    <div class="channel-config" data-channel="0" style="display:none;">
+                        <h4>
+                            <input type="checkbox" class="ch-enabled" checked>
+                            <span class="ch-title">Canal 1</span>
+                            <span class="ch-pin">GPIO 25</span>
+                        </h4>
+                        <div class="channel-fields">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Nome</label>
+                                    <input type="text" class="ch-name" maxlength="15" value="Resistencia 1">
+                                </div>
+                                <div class="form-group">
+                                    <label>Frequência</label>
+                                    <select class="ch-frequency">
+                                        <option value="10">10 Hz</option>
+                                        <option value="12.5">12.5 Hz</option>
+                                        <option value="25">25 Hz</option>
+                                        <option value="50">50 Hz</option>
+                                        <option value="100">100 Hz</option>
+                                        <option value="500">500 Hz</option>
+                                        <option value="3000">3000 Hz</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label>Potência (W)</label>
+                                    <input type="number" class="ch-rated-load" value="2000" min="0" max="10000">
+                                </div>
+                            </div>
+                            <div class="form-row cascade-row">
+                                <div class="form-group">
+                                    <label data-i18n="ch_order">Ordem na cascata (1-4)</label>
+                                    <input type="number" class="ch-order" min="1" max="4" value="1">
+                                </div>
+                                <div class="form-group">
+                                    <label data-i18n="ch_spillover_on">Limiar transbordo ON (%)</label>
+                                    <input type="number" class="ch-spillover-on" min="10" max="100" value="90">
+                                </div>
+                                <div class="form-group">
+                                    <label data-i18n="ch_spillover_off">Limiar transbordo OFF (%)</label>
+                                    <input type="number" class="ch-spillover-off" min="0" max="99" value="80">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Canal 1 -->
+                    <div class="channel-config" data-channel="1">
+                        <h4>
+                            <input type="checkbox" class="ch-enabled">
+                            <span class="ch-title">Canal 2</span>
+                            <span class="ch-pin">GPIO 26</span>
+                        </h4>
+                        <div class="channel-fields" style="display:none;">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Nome</label>
+                                    <input type="text" class="ch-name" maxlength="15" value="Resistencia 2">
+                                </div>
+                                <div class="form-group">
+                                    <label>Frequência</label>
+                                    <select class="ch-frequency">
+                                        <option value="10">10 Hz</option>
+                                        <option value="12.5">12.5 Hz</option>
+                                        <option value="25">25 Hz</option>
+                                        <option value="50">50 Hz</option>
+                                        <option value="100">100 Hz</option>
+                                        <option value="500">500 Hz</option>
+                                        <option value="3000">3000 Hz</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label>Potência (W)</label>
+                                    <input type="number" class="ch-rated-load" value="2000" min="0" max="10000">
+                                </div>
+                            </div>
+                            <div class="form-row cascade-row">
+                                <div class="form-group">
+                                    <label data-i18n="ch_order">Ordem na cascata (1-4)</label>
+                                    <input type="number" class="ch-order" min="1" max="4" value="1">
+                                </div>
+                                <div class="form-group">
+                                    <label data-i18n="ch_spillover_on">Limiar transbordo ON (%)</label>
+                                    <input type="number" class="ch-spillover-on" min="10" max="100" value="90">
+                                </div>
+                                <div class="form-group">
+                                    <label data-i18n="ch_spillover_off">Limiar transbordo OFF (%)</label>
+                                    <input type="number" class="ch-spillover-off" min="0" max="99" value="80">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Canal 2 -->
+                    <div class="channel-config" data-channel="2">
+                        <h4>
+                            <input type="checkbox" class="ch-enabled">
+                            <span class="ch-title">Canal 3</span>
+                            <span class="ch-pin">GPIO 33</span>
+                        </h4>
+                        <div class="channel-fields" style="display:none;">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Nome</label>
+                                    <input type="text" class="ch-name" maxlength="15" value="Resistencia 3">
+                                </div>
+                                <div class="form-group">
+                                    <label>Frequência</label>
+                                    <select class="ch-frequency">
+                                        <option value="10">10 Hz</option>
+                                        <option value="12.5">12.5 Hz</option>
+                                        <option value="25">25 Hz</option>
+                                        <option value="50">50 Hz</option>
+                                        <option value="100">100 Hz</option>
+                                        <option value="500">500 Hz</option>
+                                        <option value="3000">3000 Hz</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label>Potência (W)</label>
+                                    <input type="number" class="ch-rated-load" value="2000" min="0" max="10000">
+                                </div>
+                            </div>
+                            <div class="form-row cascade-row">
+                                <div class="form-group">
+                                    <label data-i18n="ch_order">Ordem na cascata (1-4)</label>
+                                    <input type="number" class="ch-order" min="1" max="4" value="1">
+                                </div>
+                                <div class="form-group">
+                                    <label data-i18n="ch_spillover_on">Limiar transbordo ON (%)</label>
+                                    <input type="number" class="ch-spillover-on" min="10" max="100" value="90">
+                                </div>
+                                <div class="form-group">
+                                    <label data-i18n="ch_spillover_off">Limiar transbordo OFF (%)</label>
+                                    <input type="number" class="ch-spillover-off" min="0" max="99" value="80">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Canal 3 -->
+                    <div class="channel-config" data-channel="3">
+                        <h4>
+                            <input type="checkbox" class="ch-enabled">
+                            <span class="ch-title">Canal 4</span>
+                            <span class="ch-pin">GPIO 5</span>
+                        </h4>
+                        <div class="channel-fields" style="display:none;">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Nome</label>
+                                    <input type="text" class="ch-name" maxlength="15" value="Resistencia 4">
+                                </div>
+                                <div class="form-group">
+                                    <label>Frequência</label>
+                                    <select class="ch-frequency">
+                                        <option value="10">10 Hz</option>
+                                        <option value="12.5">12.5 Hz</option>
+                                        <option value="25">25 Hz</option>
+                                        <option value="50">50 Hz</option>
+                                        <option value="100">100 Hz</option>
+                                        <option value="500">500 Hz</option>
+                                        <option value="3000">3000 Hz</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label>Potência (W)</label>
+                                    <input type="number" class="ch-rated-load" value="2000" min="0" max="10000">
+                                </div>
+                            </div>
+                            <div class="form-row cascade-row">
+                                <div class="form-group">
+                                    <label data-i18n="ch_order">Ordem na cascata (1-4)</label>
+                                    <input type="number" class="ch-order" min="1" max="4" value="1">
+                                </div>
+                                <div class="form-group">
+                                    <label data-i18n="ch_spillover_on">Limiar transbordo ON (%)</label>
+                                    <input type="number" class="ch-spillover-on" min="10" max="100" value="90">
+                                </div>
+                                <div class="form-group">
+                                    <label data-i18n="ch_spillover_off">Limiar transbordo OFF (%)</label>
+                                    <input type="number" class="ch-spillover-off" min="0" max="99" value="80">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Battery Settings Section -->
+            <section class="card">
+                <h2 data-i18n="battery_settings">🔋 Definições de Bateria</h2>
+                <form id="battery-form">
+                    <div class="form-group">
+                        <label for="min_soc" data-i18n="min_battery_soc">SOC Mínimo Bateria para Iniciar (%)</label>
+                        <input type="number" id="min_soc" name="min_battery_soc" value="0" min="0" max="100">
+                        <p class="hint" data-i18n="min_battery_soc_hint">PWM só inicia quando SOC da bateria está acima deste valor.</p>
+                    </div>
+                    
+                    <!-- Battery Priority Mode (for hybrid inverters) -->
+                    <div class="form-group">
+                        <label for="battery_priority">
+                            <input type="checkbox" id="battery_priority" name="battery_priority_mode" checked>
+                            <span data-i18n="battery_priority">Modo Prioridade Bateria</span>
+                        </label>
+                        <p class="hint" data-i18n="battery_priority_hint">Apenas desvia excesso para a rede. Pára se a bateria começar a descarregar. (Requer inversor com dados de bateria)</p>
+                    </div>
+                    <div class="form-group" id="battery_threshold_group">
+                        <label for="battery_discharge_threshold" data-i18n="battery_discharge_threshold">Limiar de Descarga da Bateria (W)</label>
+                        <input type="number" id="battery_discharge_threshold" name="battery_discharge_threshold_w" value="50" min="0" step="10">
+                        <p class="hint" data-i18n="battery_threshold_hint">Potência mínima de descarga para reduzir PWM.</p>
+                    </div>
+                    
+                    <!-- Invert Battery Sign (for inverters with opposite conventions) -->
+                    <div class="form-group">
+                        <label for="invert_battery_sign">
+                            <input type="checkbox" id="invert_battery_sign" name="invert_battery_sign">
+                            <span data-i18n="invert_battery_sign">Inverter Sinal da Bateria</span>
+                        </label>
+                        <p class="hint" data-i18n="invert_battery_sign_hint">Active se a potência da bateria aparecer invertida (carregar mostra como descarga). Corrige compatibilidade com alguns inversores.</p>
+                    </div>
+                </form>
+            </section>
+
+            <section class="card">
+                <h2 data-i18n="manual_schedules">Agendamentos Manuais</h2>
+                <form id="schedules-form" onsubmit="event.preventDefault(); saveSystemConfig();">
+                    <div class="schedule-container">
+                        <!-- Schedule 1 -->
+                        <div class="sched-card" id="sched-card-0">
+                            <div class="sched-header">
+                                <span class="sched-title">📅 <span data-i18n="schedule">Agendamento</span> 1</span>
+                                <label class="sched-on"><input type="checkbox" id="sched_0_enabled" name="sched_0_enabled"> <span data-i18n="enabled">Ativado</span></label>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">⏰</span>
+                                <input type="number" id="sched_0_start_h" class="input-micro" min="0" max="23" placeholder="HH">:<input type="number" id="sched_0_start_m" class="input-micro" min="0" max="59" placeholder="MM">
+                                <span>-</span>
+                                <input type="number" id="sched_0_end_h" class="input-micro" min="0" max="23" placeholder="HH">:<input type="number" id="sched_0_end_m" class="input-micro" min="0" max="59" placeholder="MM">
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">📆</span>
+                                <div class="sched-days-row">
+                                    <label><input type="checkbox" id="sched_0_d0" checked>D</label>
+                                    <label><input type="checkbox" id="sched_0_d1" checked>S</label>
+                                    <label><input type="checkbox" id="sched_0_d2" checked>T</label>
+                                    <label><input type="checkbox" id="sched_0_d3" checked>Q</label>
+                                    <label><input type="checkbox" id="sched_0_d4" checked>Q</label>
+                                    <label><input type="checkbox" id="sched_0_d5" checked>S</label>
+                                    <label><input type="checkbox" id="sched_0_d6" checked>S</label>
+                                </div>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">⚡</span>
+                                <div class="sched-params-row">
+                                    PWM <input type="number" id="sched_0_pwm" name="sched_0_pwm" class="input-pct" min="0" max="100" value="70">%
+                                </div>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">💡</span>
+                                <label><input type="checkbox" id="sched_0_use_temp" onchange="toggleSchedTempBand(0)"> <span data-i18n="sched_use_temp">Usar sensor temp.</span></label>
+                            </div>
+                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.80em; color: #e67e00; margin-top: -3px; margin-bottom: 3px;">
+                                <span data-i18n="sched_temp_warning">⚠️ Certifique-se que o sensor está configurado no canal correspondente. Sem sensor, a banda de temperatura não terá efeito.</span>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">🔄</span>
+                                <label><input type="checkbox" id="sched_0_use_auto_tmax" name="sched_0_use_auto_tmax"> <span data-i18n="sched_use_auto_tmax">Usar AUTO ao atingir temp. máx.</span></label>
+                            </div>
+                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.75em; color: #666; margin-top: -3px; margin-bottom: 3px;">
+                                <span data-i18n="sched_auto_hint">ℹ️ Histerese de 0.5°C. Para usar só agendamentos: modo MANUAL duty 0%.</span>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">🔌</span>
+                                <select id="sched_0_channel">
+                                    <option value="0" data-i18n="channel_general">Canal 1 (Geral)</option>
+                                    <option value="1">Canal 2</option>
+                                    <option value="2">Canal 3</option>
+                                    <option value="3">Canal 4</option>
+                                </select>
+                            </div>
+                            <div class="sched-line" id="sched_0_temp_band_row">
+                                <span class="sched-icon">🌡️</span>
+                                <div class="sched-params-row">
+                                    <span data-i18n="sched_temp_min">Mín:</span> <input type="number" id="sched_0_tmin" name="sched_0_tmin" class="input-micro" step="0.5" value="45">°C &nbsp; <span data-i18n="sched_temp_max">Máx:</span> <input type="number" id="sched_0_tmax" name="sched_0_tmax" class="input-micro" step="0.5" value="60">°C
+                                </div>
+                            </div>
+                        </div>
+                        <!-- Schedule 2 -->
+                        <div class="sched-card" id="sched-card-1">
+                            <div class="sched-header">
+                                <span class="sched-title">📅 <span data-i18n="schedule">Agendamento</span> 2</span>
+                                <label class="sched-on"><input type="checkbox" id="sched_1_enabled" name="sched_1_enabled"> <span data-i18n="enabled">Ativado</span></label>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">⏰</span>
+                                <input type="number" id="sched_1_start_h" class="input-micro" min="0" max="23" placeholder="HH">:<input type="number" id="sched_1_start_m" class="input-micro" min="0" max="59" placeholder="MM">
+                                <span>-</span>
+                                <input type="number" id="sched_1_end_h" class="input-micro" min="0" max="23" placeholder="HH">:<input type="number" id="sched_1_end_m" class="input-micro" min="0" max="59" placeholder="MM">
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">📆</span>
+                                <div class="sched-days-row">
+                                    <label><input type="checkbox" id="sched_1_d0" checked>D</label>
+                                    <label><input type="checkbox" id="sched_1_d1" checked>S</label>
+                                    <label><input type="checkbox" id="sched_1_d2" checked>T</label>
+                                    <label><input type="checkbox" id="sched_1_d3" checked>Q</label>
+                                    <label><input type="checkbox" id="sched_1_d4" checked>Q</label>
+                                    <label><input type="checkbox" id="sched_1_d5" checked>S</label>
+                                    <label><input type="checkbox" id="sched_1_d6" checked>S</label>
+                                </div>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">⚡</span>
+                                <div class="sched-params-row">
+                                    PWM <input type="number" id="sched_1_pwm" name="sched_1_pwm" class="input-pct" min="0" max="100" value="70">%
+                                </div>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">💡</span>
+                                <label><input type="checkbox" id="sched_1_use_temp" onchange="toggleSchedTempBand(1)"> <span data-i18n="sched_use_temp">Usar sensor temp.</span></label>
+                            </div>
+                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.80em; color: #e67e00; margin-top: -3px; margin-bottom: 3px;">
+                                <span data-i18n="sched_temp_warning">⚠️ Certifique-se que o sensor está configurado no canal correspondente. Sem sensor, a banda de temperatura não terá efeito.</span>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">🔄</span>
+                                <label><input type="checkbox" id="sched_1_use_auto_tmax" name="sched_1_use_auto_tmax"> <span data-i18n="sched_use_auto_tmax">Usar AUTO ao atingir temp. máx.</span></label>
+                            </div>
+                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.75em; color: #666; margin-top: -3px; margin-bottom: 3px;">
+                                <span data-i18n="sched_auto_hint">ℹ️ Histerese de 0.5°C. Para usar só agendamentos: modo MANUAL duty 0%.</span>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">🔌</span>
+                                <select id="sched_1_channel">
+                                    <option value="0" data-i18n="channel_general">Canal 1 (Geral)</option>
+                                    <option value="1">Canal 2</option>
+                                    <option value="2">Canal 3</option>
+                                    <option value="3">Canal 4</option>
+                                </select>
+                            </div>
+                            <div class="sched-line" id="sched_1_temp_band_row">
+                                <span class="sched-icon">🌡️</span>
+                                <div class="sched-params-row">
+                                    <span data-i18n="sched_temp_min">Mín:</span> <input type="number" id="sched_1_tmin" name="sched_1_tmin" class="input-micro" step="0.5" value="45">°C &nbsp; <span data-i18n="sched_temp_max">Máx:</span> <input type="number" id="sched_1_tmax" name="sched_1_tmax" class="input-micro" step="0.5" value="60">°C
+                                </div>
+                            </div>
+                        </div>
+                        <!-- Schedule 3 -->
+                        <div class="sched-card" id="sched-card-2">
+                            <div class="sched-header">
+                                <span class="sched-title">📅 <span data-i18n="schedule">Agendamento</span> 3</span>
+                                <label class="sched-on"><input type="checkbox" id="sched_2_enabled" name="sched_2_enabled"> <span data-i18n="enabled">Ativado</span></label>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">⏰</span>
+                                <input type="number" id="sched_2_start_h" class="input-micro" min="0" max="23" placeholder="HH">:<input type="number" id="sched_2_start_m" class="input-micro" min="0" max="59" placeholder="MM">
+                                <span>-</span>
+                                <input type="number" id="sched_2_end_h" class="input-micro" min="0" max="23" placeholder="HH">:<input type="number" id="sched_2_end_m" class="input-micro" min="0" max="59" placeholder="MM">
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">📆</span>
+                                <div class="sched-days-row">
+                                    <label><input type="checkbox" id="sched_2_d0" checked>D</label>
+                                    <label><input type="checkbox" id="sched_2_d1" checked>S</label>
+                                    <label><input type="checkbox" id="sched_2_d2" checked>T</label>
+                                    <label><input type="checkbox" id="sched_2_d3" checked>Q</label>
+                                    <label><input type="checkbox" id="sched_2_d4" checked>Q</label>
+                                    <label><input type="checkbox" id="sched_2_d5" checked>S</label>
+                                    <label><input type="checkbox" id="sched_2_d6" checked>S</label>
+                                </div>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">⚡</span>
+                                <div class="sched-params-row">
+                                    PWM <input type="number" id="sched_2_pwm" name="sched_2_pwm" class="input-pct" min="0" max="100" value="70">%
+                                </div>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">💡</span>
+                                <label><input type="checkbox" id="sched_2_use_temp" onchange="toggleSchedTempBand(2)"> <span data-i18n="sched_use_temp">Usar sensor temp.</span></label>
+                            </div>
+                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.80em; color: #e67e00; margin-top: -3px; margin-bottom: 3px;">
+                                <span data-i18n="sched_temp_warning">⚠️ Certifique-se que o sensor está configurado no canal correspondente. Sem sensor, a banda de temperatura não terá efeito.</span>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">🔄</span>
+                                <label><input type="checkbox" id="sched_2_use_auto_tmax" name="sched_2_use_auto_tmax"> <span data-i18n="sched_use_auto_tmax">Usar AUTO ao atingir temp. máx.</span></label>
+                            </div>
+                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.75em; color: #666; margin-top: -3px; margin-bottom: 3px;">
+                                <span data-i18n="sched_auto_hint">ℹ️ Histerese de 0.5°C. Para usar só agendamentos: modo MANUAL duty 0%.</span>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">🔌</span>
+                                <select id="sched_2_channel">
+                                    <option value="0" data-i18n="channel_general">Canal 1 (Geral)</option>
+                                    <option value="1">Canal 2</option>
+                                    <option value="2">Canal 3</option>
+                                    <option value="3">Canal 4</option>
+                                </select>
+                            </div>
+                            <div class="sched-line" id="sched_2_temp_band_row">
+                                <span class="sched-icon">🌡️</span>
+                                <div class="sched-params-row">
+                                    <span data-i18n="sched_temp_min">Mín:</span> <input type="number" id="sched_2_tmin" name="sched_2_tmin" class="input-micro" step="0.5" value="45">°C &nbsp; <span data-i18n="sched_temp_max">Máx:</span> <input type="number" id="sched_2_tmax" name="sched_2_tmax" class="input-micro" step="0.5" value="60">°C
+                                </div>
+                            </div>
+                        </div>
+                        <!-- Schedule 4 -->
+                        <div class="sched-card" id="sched-card-3">
+                            <div class="sched-header">
+                                <span class="sched-title">📅 <span data-i18n="schedule">Agendamento</span> 4</span>
+                                <label class="sched-on"><input type="checkbox" id="sched_3_enabled" name="sched_3_enabled"> <span data-i18n="enabled">Ativado</span></label>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">⏰</span>
+                                <input type="number" id="sched_3_start_h" class="input-micro" min="0" max="23" placeholder="HH">:<input type="number" id="sched_3_start_m" class="input-micro" min="0" max="59" placeholder="MM">
+                                <span>-</span>
+                                <input type="number" id="sched_3_end_h" class="input-micro" min="0" max="23" placeholder="HH">:<input type="number" id="sched_3_end_m" class="input-micro" min="0" max="59" placeholder="MM">
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">📆</span>
+                                <div class="sched-days-row">
+                                    <label><input type="checkbox" id="sched_3_d0" checked>D</label>
+                                    <label><input type="checkbox" id="sched_3_d1" checked>S</label>
+                                    <label><input type="checkbox" id="sched_3_d2" checked>T</label>
+                                    <label><input type="checkbox" id="sched_3_d3" checked>Q</label>
+                                    <label><input type="checkbox" id="sched_3_d4" checked>Q</label>
+                                    <label><input type="checkbox" id="sched_3_d5" checked>S</label>
+                                    <label><input type="checkbox" id="sched_3_d6" checked>S</label>
+                                </div>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">⚡</span>
+                                <div class="sched-params-row">
+                                    PWM <input type="number" id="sched_3_pwm" name="sched_3_pwm" class="input-pct" min="0" max="100" value="70">%
+                                </div>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">💡</span>
+                                <label><input type="checkbox" id="sched_3_use_temp" onchange="toggleSchedTempBand(3)"> <span data-i18n="sched_use_temp">Usar sensor temp.</span></label>
+                            </div>
+                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.80em; color: #e67e00; margin-top: -3px; margin-bottom: 3px;">
+                                <span data-i18n="sched_temp_warning">⚠️ Certifique-se que o sensor está configurado no canal correspondente. Sem sensor, a banda de temperatura não terá efeito.</span>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">🔄</span>
+                                <label><input type="checkbox" id="sched_3_use_auto_tmax" name="sched_3_use_auto_tmax"> <span data-i18n="sched_use_auto_tmax">Usar AUTO ao atingir temp. máx.</span></label>
+                            </div>
+                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.75em; color: #666; margin-top: -3px; margin-bottom: 3px;">
+                                <span data-i18n="sched_auto_hint">ℹ️ Histerese de 0.5°C. Para usar só agendamentos: modo MANUAL duty 0%.</span>
+                            </div>
+                            <div class="sched-line">
+                                <span class="sched-icon">🔌</span>
+                                <select id="sched_3_channel">
+                                    <option value="0" data-i18n="channel_general">Canal 1 (Geral)</option>
+                                    <option value="1">Canal 2</option>
+                                    <option value="2">Canal 3</option>
+                                    <option value="3">Canal 4</option>
+                                </select>
+                            </div>
+                            <div class="sched-line" id="sched_3_temp_band_row">
+                                <span class="sched-icon">🌡️</span>
+                                <div class="sched-params-row">
+                                    <span data-i18n="sched_temp_min">Mín:</span> <input type="number" id="sched_3_tmin" name="sched_3_tmin" class="input-micro" step="0.5" value="45">°C &nbsp; <span data-i18n="sched_temp_max">Máx:</span> <input type="number" id="sched_3_tmax" name="sched_3_tmax" class="input-micro" step="0.5" value="60">°C
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </section>
+            
+            <button class="btn btn-primary" onclick="savePowerTab()" style="width:100%; margin-top:10px; padding:15px;" data-i18n="save_power_settings">Guardar Definições de Energia</button>
+        </div>
+
+        <!-- Tab: Meters -->
+        <div id="meters" class="tab-content">
+            <section class="card">
+                <h2 data-i18n="energy_reader">⚡ Leitor de Energia / Inversor</h2>
+                <p data-i18n="select_brand_model">Selecione a marca e modelo do seu inversor ou dispositivo de medição:</p>
+
+                <form id="source-form" data-restart="1">
+                    <!-- Campo escondido que guarda o tipo selecionado -->
+                    <input type="hidden" id="source_type" name="type" value="simulated">
+                    <input type="hidden" id="source_profile_id" name="profile_id" value="">
+
+                    <!-- Dropdown hierárquico: Marca -->
+                    <div class="form-group">
+                        <label for="inverter_brand" data-i18n="brand">Marca</label>
+                        <select id="inverter_brand" onchange="onBrandChange()">
+                            <option value="">Carregando marcas...</option>
+                        </select>
+                    </div>
+
+                    <!-- Dropdown hierárquico: Modelo -->
+                    <div class="form-group">
+                        <label for="inverter_model" data-i18n="model">Modelo / Série</label>
+                        <select id="inverter_model" onchange="onModelChange()">
+                            <option value="">-- Selecione a marca primeiro --</option>
+                        </select>
+                    </div>
+
+                    <!-- Badge de status -->
+                    <div id="model-status-badge" style="display:none; margin-bottom: 15px;">
+                        <span id="badge-testing" class="status-badge testing" style="display:none;">⚠️ TESTING</span>
+                    </div>
+
+                    <div id="source-fields" style="border-top: 1px solid #eee; padding-top: 20px;">
+                        <div class="form-group">
+                            <label for="source_ip" data-i18n="ip_address">Endereço IP</label>
+                            <input type="text" id="source_ip" name="ip" placeholder="192.168.1.55">
+                        </div>
+                        <div class="form-group" id="group-source-port">
+                            <label for="source_port" data-i18n="port">Porta</label>
+                            <input type="number" id="source_port" name="port" value="502">
+                        </div>
+                        <div id="group-source-auth" style="display:none; background:#fff8e1; padding:12px; margin-top:10px; border-left:3px solid #fb8c00; border-radius:4px;">
+                            <h4 style="margin:0 0 10px 0; font-size:1rem; color:#bf360c;" data-i18n="source_auth_title">Autenticação</h4>
+                            <div class="form-group" style="margin-bottom:10px;">
+                                <label for="source_username" data-i18n="username">Utilizador</label>
+                                <input type="text" id="source_username" name="source_username" placeholder="admin">
+                            </div>
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label for="source_password" data-i18n="password">Palavra-passe</label>
+                                <div class="password-wrapper">
+                                    <input type="password" id="source_password" name="source_password" data-i18n-placeholder="wifi_password" placeholder="Palavra-passe do dispositivo">
+                                    <button type="button" class="btn-toggle-pw" onclick="togglePassword('source_password', this)" title="Mostrar/ocultar">👁</button>
+                                </div>
+                            </div>
+                            <p class="hint" data-i18n="source_auth_hint">Utilizador padrão é admin. Use a palavra-passe impressa no dongle/dispositivo.</p>
+                        </div>
+                        <div class="form-group" id="group-source-id">
+                            <label for="modbus_id" data-i18n="modbus_id">Modbus ID (Slave)</label>
+                            <input type="number" id="modbus_id" name="modbus_id" value="1">
+                            <p class="hint" id="sigenergy-id-hint" style="display:none; color:#1976d2;">💡 Sigenergy normalmente usa ID 1, 100 ou 247</p>
+                        </div>
+                        
+                        <!-- Advanced Modbus Fields (visível apenas para genérico/custom) -->
+                        <div id="group-modbus-advanced" style="display:none; background:#f9f9f9; padding:10px; margin-top:10px; border-left:3px solid #007bff;">
+                            <h4 data-i18n="modbus_advanced_title">Mapeamento Modbus Avançado</h4>
+                            <div class="form-group">
+                                <label for="grid_reg" data-i18n="modbus_grid_reg">Registo Grid Power (Addr)</label>
+                                <input type="number" id="grid_reg" name="grid_reg" placeholder="ex: 37113">
+                            </div>
+                            <div class="form-group">
+                                <label for="pv_reg" data-i18n="modbus_pv_reg">Registo PV Power (Opcional)</label>
+                                <input type="number" id="pv_reg" name="pv_reg" placeholder="ex: 32080">
+                            </div>
+                            <div class="form-group">
+                                <label for="soc_reg" data-i18n="modbus_soc_reg">Registo Battery SOC (Opcional)</label>
+                                <input type="number" id="soc_reg" name="soc_reg" placeholder="ex: 30014">
+                            </div>
+                            <div class="form-group">
+                                <label for="batt_power_reg" data-i18n="modbus_batt_reg">Registo Battery Power (Opcional)</label>
+                                <input type="number" id="batt_power_reg" name="batt_power_reg" placeholder="ex: 30037">
+                            </div>
+                            <div class="form-group">
+                                <label for="load_reg" data-i18n="modbus_load_reg">Registo Consumo Casa (Opcional)</label>
+                                <input type="number" id="load_reg" name="load_reg" placeholder="ex: 817 (Victron)">
+                            </div>
+                            <!-- Seletor de Fases (visível só quando o perfil suporta) -->
+                            <div class="form-group" id="group-phase-count" style="display:none;">
+                                <label for="phase_count" data-i18n="phase_count_label">Número de Fases</label>
+                                <select id="phase_count" name="phase_count">
+                                    <option value="1" data-i18n="phase_single">Monofásico (1 fase) — L1 apenas</option>
+                                    <option value="3" data-i18n="phase_triple">Trifásico (3 fases) — L1+L2+L3</option>
+                                </select>
+                                <small style="color:#666; display:block; margin-top:4px;" data-i18n="phase_triple_hint">Trifásico soma automaticamente as 3 fases da rede e do consumo casa.</small>
+                            </div>
+                            <div class="form-group">
+                                <label for="scale_factor" data-i18n="scale_factor_label">Factor de Escala</label>
+                                <input type="number" id="scale_factor" name="scale_factor" step="0.001" value="1.0">
+                            </div>
+                            <div class="form-group checkbox">
+                                <input type="checkbox" id="use_input_registers" name="use_input_registers">
+                                <label for="use_input_registers" data-i18n="use_input_regs">Usar Input Registers (FC4) - para registos 3xxxx</label>
+                            </div>
+                            <div class="form-group checkbox">
+                                <input type="checkbox" id="use_32bit_registers" name="use_32bit_registers" checked>
+                                <label for="use_32bit_registers" data-i18n="use_32bit_regs">Usar 32-bit (2 registos) - desmarca para 16-bit</label>
+                            </div>
+                            <div class="form-group checkbox">
+                                <input type="checkbox" id="swap_words" name="swap_words">
+                                <label for="swap_words" data-i18n="swap_words_label">Trocar palavras (Little Endian)</label>
+                            </div>
+                            <div class="form-group checkbox">
+                                <input type="checkbox" id="soc_scale_10" name="soc_scale_10" checked>
+                                <label for="soc_scale_10" data-i18n="soc_scale10">SOC dividido por 10 (0-1000 = 0-100%)</label>
+                            </div>
+                            <p class="hint" style="font-size:0.85em; color:#666; margin-top:5px;">
+                                Holding Registers (FC3) = registos 4xxxx<br>
+                                Input Registers (FC4) = registos 3xxxx<br>
+                                32-bit: lê 2 registos consecutivos | 16-bit: lê 1 registo<br>
+                                SOC /10: Sigenergy usa 1000=100%, outros usam 100=100%
+                            </p>
+                        </div>
+
+                        <div style="margin-top: 15px; background: #fff8e1; padding: 10px; border-radius: 4px; font-size: 0.85em; color: #856404;" id="source-hint">
+                            Selecione uma marca e modelo para ver instruções.
+                        </div>
+                    </div>
+                    
+                    <!-- Shelly 3EM Phase Configuration (shows only for Shelly 3EM) -->
+                    <div id="group-shelly-3em-phase" style="display:none; border-top: 1px solid #eee; padding-top: 20px; margin-top: 15px;">
+                        <h4 style="margin-bottom: 15px;" data-i18n="shelly3em_title">⚡ Configuração de Fases (Shelly 3EM)</h4>
+                        
+                        <div class="form-group">
+                            <label for="shelly_3em_phase_mode" data-i18n="shelly3em_calc_mode">Modo de Cálculo do Excedente</label>
+                            <select id="shelly_3em_phase_mode" name="shelly_3em_phase_mode">
+                                <option value="0" data-i18n="shelly3em_opt_total">TOTAL (Soma das 3 fases) - Portugal</option>
+                                <option value="1" data-i18n="shelly3em_opt_l1">Fase L1 apenas</option>
+                                <option value="2" data-i18n="shelly3em_opt_l2">Fase L2 apenas</option>
+                                <option value="3" data-i18n="shelly3em_opt_l3">Fase L3 apenas</option>
+                                <option value="4" data-i18n="shelly3em_opt_avg">MÉDIA das 3 fases</option>
+                            </select>
+                            <p class="hint" style="margin-top: 5px; font-size: 0.85em; color: #666;">
+                                TOTAL: O que o contador vê (soma entre fases, ideal para PT).<br>
+                                Fase única: Para instalações monofásicas ou leitura conservadora.
+                            </p>
+                        </div>
+                        
+                        <div class="form-group checkbox">
+                            <input type="checkbox" id="shelly_3em_phase_protection" name="shelly_3em_phase_protection" onchange="toggleShelly3EMPhaseProtection()">
+                            <label for="shelly_3em_phase_protection" data-i18n="shelly3em_phase_prot">Ativar Proteção de Fase do Diverter</label>
+                        </div>
+                        
+                        <div id="group-diverter-phase-config" style="display:none; background:#fff3cd; padding:12px; margin-top:10px; border-left:3px solid #ffc107; border-radius:4px;">
+                            <p style="margin: 0 0 10px 0; font-size: 0.9em; color: #856404;">
+                                ⚠️ <strong data-i18n="shelly3em_prot_warning">Proteção de Fase: Limita a potência do diverter para não sobrecarregar a fase onde está ligado.</strong>
+                            </p>
+                            <div class="form-group">
+                                <label for="shelly_3em_diverter_phase" data-i18n="shelly3em_diverter_phase">Fase do Diverter</label>
+                                <select id="shelly_3em_diverter_phase" name="shelly_3em_diverter_phase">
+                                    <option value="1">L1</option>
+                                    <option value="2">L2</option>
+                                    <option value="3">L3</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="shelly_3em_diverter_phase_max_w" data-i18n="shelly3em_phase_max">Potência Máxima na Fase (W)</label>
+                                <input type="number" id="shelly_3em_diverter_phase_max_w" name="shelly_3em_diverter_phase_max_w" value="3680" min="100" max="7000" step="10">
+                                <p class="hint" style="margin-top: 5px; font-size: 0.85em; color: #666;">
+                                    Ex: 16A × 230V = 3680W | 20A × 230V = 4600W | 25A × 230V = 5750W
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary" style="margin-top: 20px;" data-i18n="save_meters">Guardar Configuração</button>
+                </form>
+            </section>
+            
+        </div>
+
+        <!-- Tab: Configuration -->
+        <div id="config" class="tab-content">
+
+            <section class="card">
+                <h2 data-i18n="mqtt_config">Configuração MQTT</h2>
+                <form id="mqtt-form">
+                    <div class="form-group">
+                        <label for="mqtt-broker" data-i18n="broker_ip">IP do Broker</label>
+                        <input type="text" id="mqtt-broker" name="mqtt_broker" placeholder="192.168.1.100">
+                    </div>
+                    <div class="form-group">
+                        <label for="mqtt-port">Porta</label>
+                        <input type="number" id="mqtt-port" name="mqtt_port" value="1883" min="1" max="65535">
+                    </div>
+                    <div class="form-group">
+                        <label for="mqtt-username" data-i18n="mqtt_username">Utilizador</label>
+                        <input type="text" id="mqtt-username" name="mqtt_username" placeholder="(opcional)">
+                    </div>
+                    <div class="form-group">
+                        <label for="mqtt-password" data-i18n="mqtt_password">Palavra-passe</label>
+                        <div class="password-wrapper">
+                            <input type="password" id="mqtt-password" name="mqtt_password" placeholder="(opcional)">
+                            <button type="button" class="btn-toggle-pw" onclick="togglePassword('mqtt-password', this)" title="Mostrar/ocultar">👁</button>
+                        </div>
+                    </div>
+                    <div class="form-group checkbox">
+                        <input type="checkbox" id="mqtt-enable" name="mqtt_enabled">
+                        <label for="mqtt-enable" data-i18n="enable_mqtt">Activar MQTT</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary" data-i18n="save_mqtt">Guardar MQTT</button>
+                </form>
+            </section>
+
+        </div>
+
+        <!-- Tab: Network -->
+        <div id="network" class="tab-content">
+            <section class="card">
+                <h2 data-i18n="wifi_config">Configuração WiFi</h2>
+                <form id="wifi-form">
+                    <div class="form-group">
+                        <label data-i18n="available_networks">Redes Disponíveis</label>
+                        <select id="wifi-scan-select" onchange="document.getElementById('ssid').value = this.value">
+                            <option value="">A procurar...</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="ssid">SSID</label>
+                        <input type="text" id="ssid" name="wifi_ssid" placeholder="Rede WiFi">
+                    </div>
+                    <div class="form-group">
+                        <label for="password" data-i18n="password">Palavra-passe</label>
+                        <div class="password-wrapper">
+                            <input type="password" id="password" name="wifi_pass" data-i18n-placeholder="wifi_password" placeholder="Palavra-passe WiFi">
+                            <button type="button" class="btn-toggle-pw" onclick="togglePassword('password', this)" title="Mostrar/ocultar">👁</button>
+                        </div>
+                    </div>
+
+                    <!-- Backup Network Section -->
+                    <div style="border-top: 1px dashed #ccc; margin: 15px 0; padding-top: 10px;">
+                        <h3 data-i18n="backup_network">Rede de Backup (Opcional)</h3>
+                        <div class="form-group">
+                            <label data-i18n="backup_networks_avail">Redes de Backup Disponíveis</label>
+                            <select id="wifi-backup-scan-select" onchange="document.getElementById('ssid_backup').value = this.value">
+                                <option value="">A procurar...</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="ssid_backup" data-i18n="backup_ssid">SSID de Backup</label>
+                            <input type="text" id="ssid_backup" name="wifi_ssid_backup" placeholder="Rede WiFi de Backup">
+                        </div>
+                        <div class="form-group">
+                            <label for="pass_backup" data-i18n="backup_password">Palavra-passe de Backup</label>
+                            <div class="password-wrapper">
+                                <input type="password" id="pass_backup" name="wifi_pass_backup" placeholder="Palavra-passe WiFi de Backup">
+                                <button type="button" class="btn-toggle-pw" onclick="togglePassword('pass_backup', this)" title="Mostrar/ocultar">👁</button>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </section>
+            <section class="card">
+                <h2 data-i18n="ip_settings">Definições IP (DHCP/Estático)</h2>
+                <div id="network-settings">
+                    <div class="form-group checkbox">
+                        <input type="checkbox" id="wifi-dhcp" name="wifi_dhcp" checked onchange="toggleStaticIP()">
+                        <label for="wifi-dhcp" data-i18n="use_dhcp">Usar DHCP</label>
+                    </div>
+                    
+                    <div id="static-ip-fields" style="display: none;">
+                        <div class="form-group">
+                            <label for="static_ip" data-i18n="static_ip_label">Endereço IP Estático</label>
+                            <input type="text" id="static_ip" name="wifi_static_ip" placeholder="192.168.1.1">
+                        </div>
+                        <div class="form-group">
+                            <label for="gateway" data-i18n="gateway">Gateway</label>
+                            <input type="text" id="gateway" name="wifi_gateway" placeholder="192.168.1.1">
+                        </div>
+                        <div class="form-group">
+                            <label for="subnet" data-i18n="subnet">Máscara de Rede</label>
+                            <input type="text" id="subnet" name="wifi_subnet" placeholder="255.255.255.0">
+                        </div>
+                        <div class="form-group">
+                            <label for="dns1" data-i18n="dns_primary">DNS Primário</label>
+                            <input type="text" id="dns1" name="wifi_dns1" placeholder="192.168.1.1">
+                        </div>
+                        <div class="form-group">
+                            <label for="dns2" data-i18n="dns_secondary">DNS Secundário</label>
+                            <input type="text" id="dns2" name="wifi_dns2" placeholder="8.8.8.8">
+                        </div>
+                    </div>
+                </div>
+            </section>
+            
+            <button class="btn btn-primary" onclick="saveNetworkTab()" style="width:100%; margin-top:10px; padding:15px;" data-i18n="save_network_settings">Guardar Definições de Rede e Reiniciar</button>
+        </div>
+
+        <!-- Tab: System -->
+        <div id="system" class="tab-content">
+            <section class="card">
+                <h2>🌐 <span data-i18n="time_date">Data e Hora</span></h2>
+                <form id="time-form" onsubmit="event.preventDefault(); saveSystemConfig();">
+                    <div class="form-group">
+                        <label for="language" data-i18n="interface_language">Idioma da Interface</label>
+                        <select id="language" name="language" onchange="onLanguageChange(this.value)">
+                            <option value="pt">🇵🇹 Português</option>
+                            <option value="en">🇬🇧 English</option>
+                            <option value="de">🇩🇪 Deutsch</option>
+                            <option value="es">🇪🇸 Español</option>
+                            <option value="fr">🇫🇷 Français</option>
+                            <option value="it">🇮🇹 Italiano</option>
+                        </select>
+                        <p class="hint" data-i18n="interface_language_hint">Define o idioma preferido para a interface SolarDiverter.</p>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="ntp_server" data-i18n="ntp_server">Servidor NTP</label>
+                        <input type="text" id="ntp_server" name="ntp_server" placeholder="pool.ntp.org">
+                    </div>
+
+                    <!-- Timezone Dropdowns -->
+                    <div class="form-group">
+                        <label data-i18n="tz_selection">Selecção de Fuso Horário</label>
+                        <div style="display: flex; gap: 10px;">
+                            <select id="tz-region" onchange="updateCityDropdown()" style="flex: 1;">
+                                <option value="" data-i18n="select_region">Seleccione Região</option>
+                            </select>
+                            <select id="tz-city" onchange="updateTimezoneString()" style="flex: 1;">
+                                <option value="" data-i18n="select_city">Seleccione Cidade</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- DST Checkbox -->
+                    <div class="form-group checkbox">
+                        <input type="checkbox" id="tz-dst-enable" checked onchange="updateTimezoneString()">
+                        <label for="tz-dst-enable" data-i18n="enable_dst">Activar Hora de Verão</label>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="timezone" data-i18n="tz_string">String TZ (Posix)</label>
+                        <input type="text" id="timezone" name="timezone" placeholder="WET0WEST,M3.5.0/1,M10.5.0" readonly style="background: #f0f0f0; color: #666;">
+                        <p class="hint" data-i18n="tz_hint">Ex: Portugal: WET0WEST,M3.5.0/1,M10.5.0</p>
+                    </div>
+
+                </form>
+            </section>
+
+            <section class="card">
+                <h2 data-i18n="authentication">🔒 Autenticação</h2>
+                <form id="auth-form" onsubmit="event.preventDefault(); saveSystemConfig();">
+                    <div class="form-group checkbox">
+                        <input type="checkbox" id="auth_enabled" onchange="toggleAuthFields()">
+                        <label for="auth_enabled" data-i18n="enable_auth">Activar Autenticação Web</label>
+                    </div>
+                    <div id="auth-fields" style="display:none;">
+                        <div class="form-group">
+                            <label for="auth_username" data-i18n="username">Utilizador</label>
+                            <input type="text" id="auth_username" name="auth_username" placeholder="admin" autocomplete="username">
+                        </div>
+                        <div class="form-group">
+                            <label for="auth_password" data-i18n="password">Palavra-passe</label>
+                            <div class="password-wrapper">
+                                <input type="password" id="auth_password" name="auth_password" data-i18n-placeholder="enter_password" placeholder="Introduza palavra-passe" autocomplete="new-password">
+                                <button type="button" class="btn-toggle-pw" onclick="togglePassword('auth_password', this)" title="Mostrar/ocultar">👁</button>
+                            </div>
+                            <small data-i18n="keep_password_hint">Deixe vazio para manter a palavra-passe actual</small>
+                        </div>
+                    </div>
+                </form>
+            </section>
+
+            <section class="card">
+                <h2 data-i18n="display_settings">Definições do Ecrã</h2>
+                <form id="display-form" onsubmit="event.preventDefault(); saveSystemConfig();">
+                    <div class="form-group">
+                        <label for="display_timeout" data-i18n="screen_timeout">Tempo Limite do Ecrã (segundos)</label>
+                        <input type="number" id="display_timeout" name="display_timeout_s" value="180" min="0" max="3600">
+                        <small data-i18n="always_on">0 = Sempre Ligado</small>
+                    </div>
+                </form>
+            </section>
+
+            <section class="card">
+                <h2 data-i18n="firmware_update">🔄 Actualização de Firmware (OTA)</h2>
+                
+                <div style="margin-bottom: 15px; padding: 12px; background: #fff3e0; border: 2px solid #ff9800; border-radius: 8px;">
+                    <strong>⚠️ ATENÇÃO - Apenas para versão LITE!</strong><br>
+                    <span style="font-size: 0.9em;">A versão PRO não suporta OTA (sem partição OTA). Utilize apenas ficheiros da versão LITE.<br>
+                    Confirme a versão do firmware antes de prosseguir. Usar ficheiro errado pode bloquear o dispositivo!</span>
+                </div>
+                
+                <p class="hint" data-i18n="select_firmware">Actualize o firmware via navegador web. Seleccione um ficheiro .bin para enviar.</p>
+                
+                <form id="firmware-form" enctype="multipart/form-data">
+                    <div class="form-group">
+                        <label for="firmware-file" data-i18n="firmware_file">Ficheiro de Firmware (.bin)</label>
+                        <input type="file" id="firmware-file" name="firmware" accept=".bin" style="padding: 10px; border: 2px dashed #ccc; border-radius: 4px; width: 100%; box-sizing: border-box;">
+                    </div>
+                    
+                    <div id="upload-progress" style="display: none; margin: 15px 0;">
+                        <div style="background: #e0e0e0; border-radius: 4px; overflow: hidden;">
+                            <div id="progress-bar" style="height: 24px; background: linear-gradient(90deg, #4CAF50, #8BC34A); width: 0%; transition: width 0.3s; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold;">
+                                0%
+                            </div>
+                        </div>
+                        <p id="upload-status" style="text-align: center; margin-top: 10px; font-size: 0.9em;">A enviar...</p>
+                    </div>
+                    
+                    <button type="button" onclick="uploadFirmware()" class="btn btn-primary" style="width: 100%; padding: 15px; background: #ff9800; border: none;" data-i18n="upload_install">
+                        ⬆️ Carregar Firmware
+                    </button>
+                </form>
+                
+                <div style="margin-top: 15px; padding: 10px; background: #fff3e0; border-left: 3px solid #ff9800; border-radius: 4px;">
+                    <strong>⚠️</strong> <span data-i18n="update_warning">Não desligue o dispositivo durante a actualização. O dispositivo reiniciará automaticamente após uma actualização bem sucedida.</span>
+                </div>
+            </section>
+
+            <section class="card">
+                <h2 data-i18n="spiffs_update">📁 Actualização SPIFFS (Interface Web)</h2>
+                
+                <div style="margin-bottom: 15px; padding: 12px; background: #e3f2fd; border: 2px solid #2196F3; border-radius: 8px;">
+                    <strong>ℹ️ Nota:</strong><br>
+                    <span style="font-size: 0.9em;">Certifique-se que usa o ficheiro SPIFFS correcto para a sua versão (LITE ou PRO).</span>
+                </div>
+                
+                <p class="hint" data-i18n="spiffs_hint">Actualizar ficheiros web (HTML, CSS, JS). Seleccione o ficheiro spiffs.bin.</p>
+                
+                <form id="spiffs-form" enctype="multipart/form-data">
+                    <div class="form-group">
+                        <label for="spiffs-file">Ficheiro SPIFFS (spiffs.bin)</label>
+                        <input type="file" id="spiffs-file" name="spiffs" accept=".bin" style="padding: 10px; border: 2px dashed #ccc; border-radius: 4px; width: 100%; box-sizing: border-box;">
+                    </div>
+                    
+                    <div id="spiffs-upload-progress" style="display: none; margin: 15px 0;">
+                        <div style="background: #e0e0e0; border-radius: 4px; overflow: hidden;">
+                            <div id="spiffs-progress-bar" style="height: 24px; background: linear-gradient(90deg, #2196F3, #03A9F4); width: 0%; transition: width 0.3s; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold;">
+                                0%
+                            </div>
+                        </div>
+                        <p id="spiffs-upload-status" style="text-align: center; margin-top: 10px; font-size: 0.9em;">A enviar...</p>
+                    </div>
+                    
+                    <button type="button" onclick="uploadSPIFFS()" class="btn btn-primary" style="width: 100%; padding: 15px; background: #2196F3; border: none;">
+                        ⬆️ Carregar SPIFFS
+                    </button>
+                </form>
+                
+                <div style="margin-top: 15px; padding: 10px; background: #e3f2fd; border-left: 3px solid #2196F3; border-radius: 4px;">
+                    <strong>ℹ️ Info:</strong> Actualiza apenas a interface web. Para actualização completa, envie primeiro o firmware, depois o SPIFFS.
+                </div>
+            </section>
+            
+            <!-- LITE Activation -->
+            <section class="card" id="pro-activation-card">
+                <h2>🔑 Ativação LITE</h2>
+                <div id="pro-status-box" style="padding: 12px; border-radius: 8px; margin-bottom: 15px;">
+                    <span id="pro-status-text"></span>
+                </div>
+                <div id="pro-chip-id-box" style="margin-bottom: 15px;">
+                    <label style="font-weight: bold;">Chip ID:</label>
+                    <code id="pro-chip-id" style="font-size: 1.1em; padding: 4px 10px; background: #f5f5f5; border-radius: 4px; user-select: all;">--</code>
+                    <button type="button" onclick="copyChipId()" class="btn" style="margin-left: 8px; padding: 4px 12px; font-size: 0.85em;">📋 Copiar</button>
+                </div>
+                <div style="margin-bottom: 15px; padding: 10px; background: #e3f2fd; border-radius: 6px; font-size: 0.92em;">
+                    📧 Envie o Chip ID para <strong><a href="mailto:alternativa.iot@gmail.com" style="color: #1565c0;">alternativa.iot@gmail.com</a></strong> para obter a chave de ativação.
+                </div>
+                <div id="pro-activate-form" style="display:none;">
+                    <div class="form-group">
+                        <label for="pro-key-input">Chave de Ativação</label>
+                        <input type="text" id="pro-key-input" placeholder="Cole aqui a chave de ativação..." style="font-family: monospace;">
+                    </div>
+                    <button type="button" onclick="activatePro()" class="btn btn-primary" style="width: 100%; padding: 12px;">
+                        🔓 Ativar LITE
+                    </button>
+                    <div id="pro-activate-result" style="display:none; margin-top: 10px; padding: 10px; border-radius: 4px;"></div>
+                </div>
+            </section>
+
+            <!-- Backup / Restore -->
+            <section class="card">
+                <h2 data-i18n="backup_restore_title">💾 Backup e Restauro de Configuração</h2>
+                <p class="hint" data-i18n="backup_restore_hint">Guarde as suas definições num ficheiro para restaurar após um upgrade de firmware, ou para enviar a outro dispositivo.</p>
+                <div style="display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap;">
+                    <button type="button" onclick="exportConfig()" class="btn btn-primary" style="flex: 1; padding: 12px;" data-i18n="export_config">
+                        ⬇️ Exportar Configuração
+                    </button>
+                    <label class="btn" style="flex: 1; padding: 12px; text-align: center; cursor: pointer; background: #1976d2; color: white; border: none; border-radius: 4px;">
+                        <span data-i18n="import_config">⬆️ Importar Configuração</span>
+                        <input type="file" id="import-config-file" accept=".json" style="display:none;" onchange="importConfig(this)">
+                    </label>
+                </div>
+                <div id="import-config-result" style="display:none; margin-top: 10px; padding: 10px; border-radius: 4px;"></div>
+            </section>
+
+            <section class="card" style="background: #ffebee;">
+                <h2 data-i18n="danger_zone">⚠️ Zona de Perigo</h2>
+                <p class="hint" data-i18n="danger_warning">Estas acções não podem ser desfeitas!</p>
+                <div style="display: flex; gap: 10px; margin-top: 15px;">
+                    <button onclick="if(confirm(t('confirm_restart'))) fetch('/restart', {method:'POST'}).then(()=>alert(t('restarting')))" class="btn" style="flex: 1; background: #f44336; color: white; border: none; padding: 12px;" data-i18n="restart_device">
+                        🔄 Reiniciar Dispositivo
+                    </button>
+                    <button onclick="if(confirm(t('confirm_reset'))) fetch('/factory_reset', {method:'POST'}).then(()=>alert(t('factory_reset_progress')))" class="btn" style="flex: 1; background: #9e9e9e; color: white; border: none; padding: 12px;" data-i18n="factory_reset">
+                        🗑️ Repor de Fábrica
+                    </button>
+                </div>
+            </section>
+            
+            <button class="btn btn-primary" onclick="saveSystemConfig()" style="width:100%; margin-top:10px; padding:15px;" data-i18n="save_all_settings">Guardar Todas as Definições</button>
+        </div>
+
+        <!-- Tab: Logs -->
+        <div id="logs" class="tab-content">
+            <section class="card">
+                <h2 data-i18n="system_logs">Registos do Sistema</h2>
+                <p class="hint" data-i18n="logs_hint">Registos mais recentes do dispositivo. Actualiza automaticamente.</p>
+                <div class="log-container" style="height: 400px; background-color: #222; color: #eee; font-family: monospace; font-size: 0.8em; overflow-y: scroll; padding: 10px; border-radius: 4px; margin-top: 10px;">
+                    <pre id="log-content" style="white-space: pre-wrap; margin: 0;" data-i18n="loading_logs">A carregar registos...</pre>
+                </div>
+                <button onclick="fetchLogs()" class="btn" style="margin-top: 10px;" data-i18n="refresh_logs">Actualizar Registos</button>
+            </section>
+        </div>
+
+        <!-- Tab: About -->
+        <div id="about" class="tab-content">
+            <section class="card" style="text-align: center; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white;">
+                <h1 style="font-size: 2.5em; margin: 20px 0 10px;">☀️ SolarDiverter</h1>
+                <p style="font-size: 1.2em; opacity: 0.95; margin-bottom: 20px;" data-i18n="about_tagline">Controlador inteligente de desvio de energia solar para cargas resistivas</p>
+            </section>
+
+            <section class="card" style="background: #fff8e1; border-left: 4px solid #ffc107;">
+                <h2 style="color: #f57c00;">🧪 <span data-i18n="about_beta_title">Versão Beta</span></h2>
+                <p style="color: #333; line-height: 1.7;" data-i18n="about_beta_text">
+                    Esta é uma versão de testes (BETA). Podem existir bugs, comportamentos inesperados ou funcionalidades incompletas. Recomenda-se monitorização regular do dispositivo.
+                </p>
+            </section>
+
+            <section class="card">
+                <h2 data-i18n="about_what_is">📖 O que é?</h2>
+                <p style="line-height: 1.7;" data-i18n="about_description">
+                    O SolarDiverter é um dispositivo que aproveita o excedente de produção solar que seria exportado para a rede elétrica, redirecionando-o para aquecer água através de uma resistência de forma inteligente e automática.
+                </p>
+                <p style="line-height: 1.7; margin-top: 15px;" data-i18n="about_how_works">
+                    Funciona através de controlo PWM (0-100%) em tempo real, ajustando automaticamente a potência desviada para manter o balanço da rede próximo do valor configurado (setpoint) - maximizando o autoconsumo.
+                </p>
+                <div style="margin-top: 20px; padding: 15px; background: #f5f5f5; border-radius: 8px;">
+                    <h3 style="margin-bottom: 10px; color: #333;" data-i18n="about_features">✓ Funcionalidades:</h3>
+                    <p style="color: #555; margin: 5px 0;">🌡️ <span data-i18n="about_feat_temp">Monitorização de temperatura com sondas DS18B20</span></p>
+                    <p style="color: #555; margin: 5px 0;">📡 <span data-i18n="about_feat_mqtt">Integração MQTT e Home Assistant (auto-discovery)</span></p>
+                    <p style="color: #555; margin: 5px 0;">⚡ <span data-i18n="about_feat_import">Limite de potência máxima de importação</span></p>
+                    <p style="color: #555; margin: 5px 0;">📅🕒 <span data-i18n="about_feat_schedule">Agendamentos por horário e dias de semana</span></p>
+                    <p style="color: #555; margin: 5px 0;">🔧 <span data-i18n="about_feat_modes">Modos de segurança para temperatura mínima da água</span></p>
+                    <p style="color: #555; margin: 5px 0;">⚠️ <span data-i18n="about_feat_protection">Protecção de hardware configurável</span></p>
+                    <p style="color: #555; margin: 5px 0;">🔀 <span data-i18n="about_feat_pwm_channels">4 canais PWM independentes e desfasados</span></p>
+                </div>
+                <div style="margin-top: 15px; padding: 15px; background: #e8f5e9; border-radius: 8px;">
+                    <h3 style="margin-bottom: 10px; color: #2e7d32;" data-i18n="about_compatible">✓ Compatível com:</h3>
+                    <p style="color: #555; margin: 5px 0;"><strong data-i18n="about_inverters">Inversores:</strong> Solis, Solax, GoodWe, FoxESS, Growatt, Fronius, Huawei, SolarEdge, SMA, Sigenergy</p>
+                    <p style="color: #555; margin: 5px 0;"><strong data-i18n="about_meters">Medidores:</strong> Shelly EM/3EM/Pro, SDM120/630, Fronius Smart Meter, MQTT</p>
+                    <p style="color: #555; margin: 5px 0;"><strong>Contadores E-Redes:</strong> Onofre HAN, EasyHAN</p>
+                    <p style="color: #555; margin: 5px 0;"><strong data-i18n="about_integrations">Integrações:</strong> Home Assistant (MQTT Discovery), Node-RED, API REST</p>
+                </div>
+            </section>
+
+            <section class="card">
+                <h2 data-i18n="about_info">ℹ️ Informação</h2>
+                <table style="width: 100%; border-collapse: collapse;">
+                    <tr style="border-bottom: 1px solid #eee;">
+                        <td style="padding: 12px 0; color: #666;" data-i18n="about_version">Versão</td>
+                        <td style="padding: 12px 0; font-weight: bold;" id="about-version">-</td>
+                    </tr>
+                    <tr style="border-bottom: 1px solid #eee;">
+                        <td style="padding: 12px 0; color: #666;" data-i18n="about_build">Build</td>
+                        <td style="padding: 12px 0;" id="about-build">-</td>
+                    </tr>
+                    <tr style="border-bottom: 1px solid #eee;">
+                        <td style="padding: 12px 0; color: #666;" data-i18n="about_author">Autor</td>
+                        <td style="padding: 12px 0; font-weight: bold;">Sérgio da Silva</td>
+                    </tr>
+                    <tr style="border-bottom: 1px solid #eee;">
+                        <td style="padding: 12px 0; color: #666;" data-i18n="about_project">Projeto</td>
+                        <td style="padding: 12px 0;">AlternativaIOT</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 12px 0; color: #666;" data-i18n="about_license">Licença</td>
+                        <td style="padding: 12px 0;" data-i18n="about_license_type">Uso pessoal, não comercial</td>
+                    </tr>
+                    <tr style="border-top: 1px solid #eee;">
+                        <td style="padding: 12px 0; color: #999; font-size: 0.85em;">Device ID</td>
+                        <td style="padding: 12px 0; font-family: monospace; font-size: 0.85em; color: #999; letter-spacing: 1px;" id="about-chip-id">-</td>
+                    </tr>
+                </table>
+            </section>
+
+            <section class="card" style="background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%);">
+                <h2 style="color: #1565c0;" data-i18n="about_support">💙 Apoiar o Projeto</h2>
+                <p style="color: #333; line-height: 1.7;" data-i18n="about_support_text">
+                    Se este projeto te foi útil, considera apoiar o desenvolvimento contínuo com um pequeno donativo. O teu apoio ajuda a manter o projeto ativo e a adicionar novas funcionalidades.
+                </p>
+                <div style="text-align: center; margin-top: 20px;">
+                    <a href="https://paypal.me/sergiopdasilva" target="_blank" style="display: inline-block; background: #0070ba; color: white; text-decoration: none; padding: 15px 40px; border-radius: 8px; font-size: 1.1em; font-weight: bold; box-shadow: 0 4px 15px rgba(0,112,186,0.3);">
+                        ☕ Apoiar via PayPal
+                    </a>
+                    <p style="margin-top: 15px; color: #666; font-size: 0.9em;">paypal.me/sergiopdasilva</p>
+                </div>
+                <p style="text-align: center; margin-top: 20px; font-size: 1.2em;" data-i18n="about_thanks">Obrigado pelo teu apoio! 🙏</p>
+            </section>
+
+            <section class="card" style="background: #fff3e0; border-left: 4px solid #ff9800;">
+                <h2 style="color: #e65100;" data-i18n="about_license_title">⚠️ Termos de Utilização</h2>
+                <p style="color: #333; line-height: 1.7; font-size: 0.95em;" data-i18n="about_license_text">
+                    Este projeto é disponibilizado exclusivamente para uso pessoal e privado. Qualquer forma de utilização comercial, direta ou indireta — incluindo reprodução, redistribuição, modificação, integração em produtos ou serviços, ou qualquer outra forma de exploração económica — é expressamente proibida sem autorização prévia por escrito do autor do projeto.
+                </p>
+            </section>
+
+            <section class="card" style="text-align: center; background: #263238; color: white;">
+                <p style="margin: 10px 0;">© 2026 <strong>AlternativaIOT</strong> - Sérgio da Silva</p>
+                <p style="opacity: 0.7; font-size: 0.9em;" data-i18n="about_rights">Todos os direitos reservados</p>
+            </section>
+        </div>
+
+        <footer style="text-align: center; padding: 10px; font-size: 0.85em; color: #666;">
+            <p>SolarDiverter by AlternativaIOT</p>
+        </footer>
+    </div>
+
+    <script src="script.js?v=131"></script>
+</body>
+</html>

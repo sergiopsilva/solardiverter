@@ -1,0 +1,1010 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: #333;
+    min-height: 100vh;
+    padding: 10px;
+}
+
+.container {
+    max-width: 95%;
+    margin: 0 auto;
+    background: white;
+    border-radius: 10px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+    overflow: hidden;
+}
+
+header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 30px 20px;
+    text-align: center;
+}
+
+header h1 {
+    font-size: 2em;
+    margin-bottom: 5px;
+}
+
+header p {
+    opacity: 0.9;
+    font-size: 0.9em;
+}
+
+.tabs {
+    display: flex;
+    background: #f5f5f5;
+    border-bottom: 2px solid #ddd;
+}
+
+.tab-button {
+    flex: 1;
+    padding: 15px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    font-size: 1em;
+    font-weight: 500;
+    color: #666;
+    transition: all 0.3s ease;
+    border-bottom: 3px solid transparent;
+}
+
+.tab-button:hover {
+    background: #eeeeee;
+}
+
+.tab-button.active {
+    color: #667eea;
+    border-bottom-color: #667eea;
+    background: white;
+}
+
+.tab-content {
+    display: none;
+    padding: 30px 20px;
+}
+
+.tab-content.active {
+    display: block;
+}
+
+.card {
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.card h2 {
+    font-size: 1.3em;
+    margin-bottom: 15px;
+    color: #667eea;
+}
+
+.card h3 {
+    font-size: 1em;
+    margin-top: 15px;
+    margin-bottom: 10px;
+    color: #555;
+    border-top: 1px solid #eee;
+    padding-top: 15px;
+}
+
+.status-grid, .power-grid, .sensor-grid, .relay-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 15px;
+}
+
+.status-item, .power-item, .sensor-item, .relay-item {
+    background: #f9f9f9;
+    padding: 15px;
+    border-radius: 6px;
+    border-left: 4px solid #667eea;
+}
+
+.label {
+    display: block;
+    font-size: 0.9em;
+    color: #666;
+    margin-bottom: 5px;
+    font-weight: 500;
+}
+
+.value {
+    display: block;
+    font-weight: bold;
+    color: #333;
+}
+
+.sensor-error {
+    color: #dc3545 !important;
+    animation: blink-error 1s ease-in-out infinite;
+}
+
+@keyframes blink-error {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+}
+
+.value.large {
+    font-size: 1.5em;
+    color: #667eea;
+}
+
+.status {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 0.85em;
+    font-weight: bold;
+}
+
+.status.online {
+    background: #d4edda;
+    color: #155724;
+}
+
+.status.offline {
+    background: #f8d7da;
+    color: #721c24;
+}
+
+.direction {
+    display: block;
+    font-size: 0.8em;
+    color: #999;
+    margin-top: 5px;
+}
+
+.progress-bar {
+    width: 100%;
+    height: 6px;
+    background: #eee;
+    border-radius: 3px;
+    margin-top: 8px;
+    overflow: hidden;
+}
+
+.progress {
+    height: 100%;
+    background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+    width: 0%;
+    transition: width 0.3s ease;
+}
+
+form {
+    display: flex;
+    flex-direction: column;
+}
+
+.form-group {
+    margin-bottom: 15px;
+}
+
+.form-group.checkbox {
+    flex-direction: row;
+    align-items: center;
+}
+
+.form-group.checkbox input[type="checkbox"] {
+    margin-right: 10px;
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+}
+
+.form-group.checkbox label {
+    margin: 0;
+    cursor: pointer;
+}
+
+label {
+    display: block;
+    margin-bottom: 5px;
+    font-weight: 500;
+    color: #555;
+}
+
+input[type="text"],
+input[type="password"],
+input[type="number"],
+textarea {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 1em;
+    font-family: inherit;
+}
+
+input[type="text"]:focus,
+input[type="password"]:focus,
+input[type="number"]:focus,
+textarea:focus {
+    outline: none;
+    border-color: #667eea;
+    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+.btn {
+    padding: 12px 20px;
+    border: none;
+    border-radius: 4px;
+    font-size: 1em;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    align-self: flex-start;
+}
+
+.btn-primary {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+}
+
+.btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+}
+
+.btn-secondary {
+    background: #ddd;
+    color: #333;
+}
+
+.btn-secondary:hover {
+    background: #ccc;
+}
+
+/* Mode Control Buttons */
+.mode-btn {
+    padding: 8px 16px;
+    border: 2px solid #ccc;
+    border-radius: 5px;
+    background: #f5f5f5;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 0.9em;
+    transition: all 0.2s;
+}
+.mode-btn:hover {
+    background: #e0e0e0;
+}
+.mode-btn.active-off {
+    background: #ffcdd2;
+    border-color: #c62828;
+    color: #c62828;
+}
+.mode-btn.active-auto {
+    background: #c8e6c9;
+    border-color: #2e7d32;
+    color: #2e7d32;
+}
+.mode-btn.active-manual {
+    background: #fff9c4;
+    border-color: #f57f17;
+    color: #f57f17;
+}
+
+/* Status Grid with Mode Panel (Status Section) */
+.status-grid-with-mode {
+    display: flex;
+    gap: 15px;
+    align-items: stretch;
+}
+.status-grid-left {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 15px;
+}
+.mode-panel {
+    background: #f5f5f5;
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 90px;
+    border: 2px solid #e0e0e0;
+}
+.mode-panel .label {
+    font-size: 0.85em;
+    margin-bottom: 8px;
+    font-weight: bold;
+    color: #555;
+}
+.mode-buttons-vertical {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.mode-btn-v {
+    padding: 8px 12px;
+    border: 2px solid #ccc;
+    border-radius: 5px;
+    background: #fff;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 0.8em;
+    transition: all 0.2s;
+    min-width: 70px;
+    text-align: center;
+}
+.mode-btn-v:hover {
+    background: #e0e0e0;
+}
+.mode-btn-v.active-off {
+    background: #ffcdd2;
+    border-color: #c62828;
+    color: #c62828;
+}
+.mode-btn-v.active-auto {
+    background: #c8e6c9;
+    border-color: #2e7d32;
+    color: #2e7d32;
+}
+.mode-btn-v.active-manual {
+    background: #fff9c4;
+    border-color: #f57f17;
+    color: #f57f17;
+}
+
+/* Control Mode Block (Power Settings) */
+.control-mode-block {
+    background: #fafafa;
+    border-radius: 8px;
+    padding: 15px;
+}
+.mode-options {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 15px;
+}
+.mode-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+    background: #fff;
+    border: 2px solid #e0e0e0;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+.mode-option:hover {
+    border-color: #667eea;
+}
+.mode-option input[type="radio"] {
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+}
+.mode-option input[type="radio"]:checked + .mode-label {
+    color: #667eea;
+    font-weight: bold;
+}
+.mode-label {
+    font-weight: bold;
+    font-size: 1em;
+    min-width: 70px;
+}
+.mode-desc {
+    color: #666;
+    font-size: 0.9em;
+}
+.slider-block {
+    background: #fff;
+    padding: 15px;
+    border-radius: 6px;
+    border: 1px solid #e0e0e0;
+    margin-top: 10px;
+    transition: opacity 0.3s, border-color 0.3s;
+}
+.slider-block.slider-active {
+    opacity: 1;
+    border-color: #4caf50;
+    border-width: 2px;
+}
+.slider-block.slider-inactive {
+    opacity: 0.45;
+}
+.slider-block input[type="range"] {
+    width: 100%;
+    margin-top: 8px;
+}
+
+/* Integration Gallery */
+.integration-gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.integration-card {
+    background: #fdfdfd;
+    border: 2px solid #eee;
+    border-radius: 8px;
+    padding: 15px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.integration-card:hover {
+    border-color: #667eea;
+    background: #f8f9ff;
+    transform: translateY(-2px);
+}
+
+.integration-card.active {
+    border-color: #667eea;
+    background: #f0f3ff;
+    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
+}
+
+ .integration-card .icon {
+    font-size: 20px;
+    margin-bottom: 8px;
+}
+
+.integration-card .name {
+    font-size: 0.9em;
+    font-weight: 600;
+    color: #444;
+}
+
+.integration-card .tech {
+    font-size: 0.7em;
+    color: #888;
+    margin-top: 4px;
+}
+
+footer {
+    background: #f5f5f5;
+    padding: 20px;
+    text-align: center;
+    color: #999;
+    font-size: 0.9em;
+    border-top: 1px solid #ddd;
+}
+
+/* Responsive */
+@media (max-width: 600px) {
+    .status-grid, .power-grid, .sensor-grid, .relay-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .status-grid-with-mode {
+        flex-direction: column;
+    }
+    .mode-panel {
+        flex-direction: row;
+        justify-content: center;
+        min-width: auto;
+        width: 100%;
+    }
+    .mode-panel .label {
+        margin-bottom: 0;
+        margin-right: 15px;
+    }
+    .mode-buttons-vertical {
+        flex-direction: row;
+        gap: 8px;
+    }
+
+    .tabs {
+        flex-direction: column;
+    }
+
+    .tab-button {
+        border-bottom: none;
+        border-left: 3px solid transparent;
+    }
+
+    .tab-button.active {
+        border-left-color: #667eea;
+        border-bottom: none;
+    }
+
+    header h1 {
+        font-size: 1.5em;
+    }
+}
+
+.input-tiny { width: 60px !important; text-align: center; padding: 5px !important; }
+.input-micro { width: 38px !important; text-align: center; padding: 3px !important; font-size: 0.85em; }
+.input-pct { width: 48px !important; text-align: center; padding: 3px !important; font-size: 0.85em; }
+
+/* Schedule Card Styles - Opção C */
+.schedule-container {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+}
+.sched-card {
+    padding: 10px 12px;
+    border-radius: 8px;
+    border-left: 4px solid;
+    margin-bottom: 0;
+}
+.sched-card:nth-child(1) { background: #e3f2fd; border-color: #2196f3; }
+.sched-card:nth-child(2) { background: #e8f5e9; border-color: #4caf50; }
+.sched-card:nth-child(3) { background: #fff3e0; border-color: #ff9800; }
+.sched-card:nth-child(4) { background: #fce4ec; border-color: #e91e63; }
+
+.sched-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+    font-weight: bold;
+}
+.sched-header .sched-title { font-size: 0.95em; }
+.sched-header .sched-on { font-size: 0.85em; display: flex; align-items: center; gap: 4px; }
+
+.sched-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 5px;
+    font-size: 0.85em;
+}
+.sched-line .sched-icon { width: 20px; text-align: center; }
+
+.sched-days-row { display: flex; gap: 3px; flex-wrap: wrap; }
+.sched-days-row label {
+    cursor: pointer;
+    padding: 2px 5px;
+    background: rgba(255,255,255,0.7);
+    border-radius: 3px;
+    font-size: 0.8em;
+}
+
+.sched-params-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+    .schedule-container {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 400px) {
+    .sched-card { padding: 8px; }
+    .sched-line { flex-wrap: wrap; }
+}
+
+/* Status badges for inverter models */
+.status-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 0.8em;
+    font-weight: 600;
+    margin-right: 8px;
+}
+.status-badge.tested {
+    background: #d4edda;
+    color: #155724;
+}
+.status-badge.testing {
+    background: #fff3cd;
+    color: #856404;
+}
+.status-badge.battery {
+    background: #cce5ff;
+    color: #004085;
+}
+
+/* Dropdown styling */
+select {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 1em;
+    font-family: inherit;
+    background: white;
+    cursor: pointer;
+}
+select:focus {
+    outline: none;
+    border-color: #667eea;
+    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+/* Status value styles */
+.value.online {
+    color: #27ae60;
+}
+.value.offline {
+    color: #e74c3c;
+}
+
+/* ============================================================
+   NEW ENERGY FLOW GRID SYSTEM
+   ============================================================ */
+
+/* GRID PRINCIPAL */
+.flow {
+    display: grid;
+    grid-template-columns: max-content 40px max-content 40px max-content 40px max-content;
+    grid-template-rows: auto 40px auto 40px auto;
+    grid-template-areas:
+        ". . . . pv . ."
+        ". . . . v1 . ."
+        "rede l1 casa l2 inversor l3 bateria"
+        ". . v2 . . . ."
+        ". . diverter l4 resistencia . .";
+    gap: 8px;
+    width: 100%;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 20px;
+}
+
+/* CAIXAS — mais baixas + sombra suave */
+.flow-box {
+    width: 120px;
+    height: 60px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border: 3px solid #ccc;
+    border-radius: 20px;
+    background: #fff;
+    font-size: 0.95rem;
+    font-weight: bold;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+}
+
+/* SOC */
+.flow-soc {
+    font-size: 0.75rem;
+    margin-top: 2px;
+    color: #333;
+}
+
+/* GAUGES */
+.gauge-value {
+    font-size: 0.7rem;
+    font-weight: bold;
+    color: #333;
+    margin-top: 1px;
+}
+
+.gauge-house-text {
+    font-size: 0.85rem;
+    color: #2196f3;
+}
+
+.gauge-bar {
+    width: 90%;
+    height: 6px;
+    background: #e0e0e0;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 2px;
+}
+
+.gauge-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.5s ease, background-color 0.3s ease;
+    width: 0%;
+}
+
+/* Gauge bidireccional (rede) */
+.gauge-bidirectional {
+    position: relative;
+    background: linear-gradient(90deg, #e0e0e0 50%, #e0e0e0 50%);
+}
+
+.gauge-fill-center {
+    position: absolute;
+    height: 100%;
+    top: 0;
+    left: 50%;
+    width: 0%;
+    border-radius: 3px;
+    transition: all 0.5s ease;
+}
+
+/* Cores dos gauges */
+.gauge-pv .gauge-fill {
+    background: linear-gradient(90deg, #ffc107, #ff9800);
+}
+
+.gauge-battery .gauge-fill {
+    background: linear-gradient(90deg, #4caf50, #8bc34a);
+}
+
+.gauge-diverter .gauge-fill {
+    background: linear-gradient(90deg, #00c853, #69f0ae);
+}
+
+.gauge-res .gauge-fill {
+    background: linear-gradient(90deg, #ff5722, #ff9800);
+}
+
+/* Inversor icon animation */
+.inversor-icon {
+    display: inline-block;
+    transition: transform 0.3s ease;
+}
+
+.inversor-icon.spinning {
+    animation: spin 2s linear infinite;
+}
+
+@keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+/* Ajustar tamanho das caixas para caber gauges */
+.flow-box {
+    width: 120px;
+    height: 75px;
+    padding: 4px;
+}
+
+/* LINHAS */
+.flow-line, .flow-line-vertical {
+    position: relative;
+    border-radius: 4px;
+}
+
+.flow-line {
+    height: 8px;
+    align-self: center;
+}
+
+.flow-line-vertical {
+    width: 8px;
+    height: 40px;
+    justify-self: center;
+}
+
+/* VALORES NAS LINHAS */
+.flow-line span {
+    position: absolute;
+    top: -18px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.8rem;
+    font-weight: bold;
+    white-space: nowrap;
+    color: #333;
+}
+
+.flow-line-vertical span {
+    position: absolute;
+    top: 50%;
+    left: 20px;
+    transform: translateY(-50%);
+    font-size: 0.8rem;
+    font-weight: bold;
+    white-space: nowrap;
+    color: #333;
+}
+
+/* ESTADO INATIVO */
+.flow-inactive {
+    background: #ddd;
+}
+
+/* ANIMAÇÕES — fluxos ativos */
+.flow-green {
+    background: linear-gradient(90deg, #00c853 50%, transparent 50%);
+    background-size: 200% 100%;
+    animation: flowRight 3s linear infinite;
+}
+
+.flow-red {
+    background: linear-gradient(270deg, #ff5252 50%, transparent 50%);
+    background-size: 200% 100%;
+    animation: flowLeft 4s linear infinite;
+}
+
+.flow-blue {
+    background: linear-gradient(270deg, #2196f3 50%, transparent 50%);
+    background-size: 200% 100%;
+    animation: flowLeft 4s linear infinite;
+}
+
+/* Rede: importar (rede → casa) - vermelho para a direita */
+.flow-red-right {
+    background: linear-gradient(90deg, #ff5252 50%, transparent 50%);
+    background-size: 200% 100%;
+    animation: flowRight 4s linear infinite;
+}
+
+/* Rede: exportar (casa → rede) - verde para a esquerda */
+.flow-green-left {
+    background: linear-gradient(270deg, #00c853 50%, transparent 50%);
+    background-size: 200% 100%;
+    animation: flowLeft 3s linear infinite;
+}
+
+.flow-green-vertical {
+    background: linear-gradient(180deg, #00c853 50%, transparent 50%);
+    background-size: 100% 200%;
+    animation: flowDown 3s linear infinite;
+}
+
+.flow-red-vertical {
+    background: linear-gradient(0deg, #ff5252 50%, transparent 50%);
+    background-size: 100% 200%;
+    animation: flowUp 4s linear infinite;
+}
+
+/* DIREÇÃO DAS ANIMAÇÕES */
+@keyframes flowDown {
+    from { background-position: 0 200%; }
+    to   { background-position: 0 -200%; }
+}
+
+@keyframes flowUp {
+    from { background-position: 0 -200%; }
+    to   { background-position: 0 200%; }
+}
+
+@keyframes flowRight {
+    from { background-position: 200% 0; }
+    to   { background-position: -200% 0; }
+}
+
+@keyframes flowLeft {
+    from { background-position: -200% 0; }
+    to   { background-position: 200% 0; }
+}
+
+/* RESPONSIVO - Energy Flow */
+@media (max-width: 700px) {
+    .energy-flow-container {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        margin: 0 -10px;
+        padding: 0 5px;
+    }
+    .flow {
+        transform: none;
+        grid-template-columns: max-content 20px max-content 20px max-content 20px max-content;
+        grid-template-rows: auto 30px auto 30px auto;
+        gap: 3px;
+        padding: 10px 5px;
+    }
+    .flow-box {
+        width: 65px;
+        height: 45px;
+        font-size: 0.65rem;
+        border-width: 2px;
+        border-radius: 12px;
+        padding: 2px;
+    }
+    .flow-line-vertical {
+        height: 30px;
+    }
+    .flow-soc {
+        font-size: 0.55rem;
+    }
+    .flow-line span,
+    .flow-line-vertical span {
+        font-size: 0.6rem;
+    }
+}
+
+/* Ecrãs muito pequenos (<400px) */
+@media (max-width: 400px) {
+    .flow {
+        grid-template-columns: max-content 15px max-content 15px max-content 15px max-content;
+        gap: 2px;
+        padding: 8px 2px;
+    }
+    .flow-box {
+        width: 55px;
+        height: 40px;
+        font-size: 0.58rem;
+        border-radius: 10px;
+    }
+    .flow-line-vertical {
+        height: 25px;
+    }
+    .flow-line span,
+    .flow-line-vertical span {
+        font-size: 0.55rem;
+    }
+}
+
+/* PWM Multi-Channel Configuration */
+.channel-config {
+    background: #f8f9fa;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    margin-bottom: 10px;
+    overflow: hidden;
+}
+.channel-config h4 {
+    background: #e9ecef;
+    margin: 0;
+    padding: 10px 15px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    font-size: 0.95em;
+}
+.channel-config h4 .ch-enabled {
+    width: 18px;
+    height: 18px;
+}
+.channel-config h4 .ch-title {
+    flex: 1;
+    font-weight: 600;
+}
+.channel-config h4 .ch-pin {
+    font-size: 0.8em;
+    color: #6c757d;
+    background: #fff;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-family: monospace;
+}
+.channel-config.enabled h4 {
+    background: #d4edda;
+    border-left: 4px solid #28a745;
+}
+.channel-fields {
+    padding: 15px;
+    border-top: 1px solid #dee2e6;
+}
+.form-row {
+    display: flex;
+    gap: 15px;
+    flex-wrap: wrap;
+}
+.form-row .form-group {
+    flex: 1;
+    min-width: 120px;
+}
+.form-row .form-group label {
+    font-size: 0.85em;
+    color: #495057;
+}
+.form-row .form-group input,
+.form-row .form-group select {
+    width: 100%;
+    padding: 6px 10px;
+    border: 1px solid #ced4da;
+    border-radius: 4px;
+    font-size: 0.9em;
+}
+@media (max-width: 600px) {
+    .form-row {
+        flex-direction: column;
+    }
+}

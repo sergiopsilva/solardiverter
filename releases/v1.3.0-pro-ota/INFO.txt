@@ -1,0 +1,176 @@
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                                                                              ║
+║               🚀 SolarDiverter PRO v1.3.2                                    ║
+║               Distribuição Flash para ESP32                                  ║
+║                                                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+📦 VERSÃO: v1.3.2-pro
+📅 DATA: 04/05/2026
+👤 AUTOR: Sérgio da Silva - AlternativaIOT
+📝 LICENÇA: Uso Pessoal e Privado APENAS
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🌟 PRINCIPAIS NOVIDADES
+
+  ✨ SUPORTE OTA (Over-The-Air Updates)
+     - Atualize firmware via WiFi (sem cabo USB)
+     - Atualize interface web via WiFi
+     - Web UI integrada no tab Sistema
+     - Dual OTA partitions (1.5 MB cada)
+
+  🔧 PARTIÇÕES OTA
+     - factory (app0): 1.5 MB @ 0x010000
+     - ota_0 (app1):   1.5 MB @ 0x190000
+     - SPIFFS:         896 KB @ 0x310000
+     - NVS Config:      24 KB @ 0x009000
+
+  📊 ESTATÍSTICAS
+     - Firmware: 1.24 MB (78% de 1.5 MB)
+     - SPIFFS:   896 KB (comprimido)
+     - RAM:      80 KB (24% de 320 KB)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📂 CONTEÚDO DO PACOTE
+
+  ✅ flash.bat           - Flash completo via USB (primeira instalação)
+  ✅ erase.bat           - Apagar flash do ESP32
+  ✅ README.md           - Instruções completas (LEIA PRIMEIRO!)
+  ✅ CHANGELOG.md        - Histórico de versões
+  ✅ checksums.txt       - Verificação SHA256 de integridade
+  
+  📦 BINÁRIOS:
+  ✅ esptool.exe         - 6.3 MB - Ferramenta de flash
+  ✅ bootloader.bin      -  17 KB - Bootloader ESP32
+  ✅ partitions.bin      -   3 KB - Tabela de partições OTA
+  ✅ boot_app0.bin       -   8 KB - Boot app selector
+  ✅ firmware_pro.bin    - 1.2 MB - Firmware PRO v1.3.0
+  ✅ spiffs.bin          - 896 KB - Interface Web + dados
+  ✅ firstboot.flag      -   0 KB - Flag de primeira inicialização
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🚀 INSTALAÇÃO RÁPIDA
+
+  1️⃣ Ligar ESP32 ao PC via USB
+  
+  2️⃣ Identificar porta COM (Gestor de Dispositivos → Portas)
+  
+  3️⃣ Executar: flash.bat COM4
+     (Substitua COM4 pela sua porta)
+  
+  4️⃣ Aguardar ~60 segundos
+  
+  5️⃣ Conectar ao WiFi "SolarDiverter-XXXXXX" (senha: 12345678)
+  
+  6️⃣ Aceder a http://192.168.4.1 e configurar WiFi
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🌐 ATUALIZAÇÕES OTA (Após Instalação Inicial)
+
+  VIA WEB UI (Recomendado):
+  
+  1️⃣ Aceder ao dispositivo (ex: http://192.168.1.86)
+  2️⃣ Tab "Sistema" → Secção "🚀 Atualizações OTA"
+  3️⃣ Escolher firmware_pro.bin e/ou spiffs.bin
+  4️⃣ Clicar em "Enviar"
+  5️⃣ Aguardar 30-60 segundos (auto-reinício)
+
+  VIA CURL (Avançado):
+  
+  curl -X POST -F "file=@firmware_pro.bin" http://192.168.1.86/update
+  curl -X POST -F "file=@spiffs.bin" http://192.168.1.86/update-spiffs
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+⚠️ AVISOS IMPORTANTES
+
+  ❌ Durante OTA:
+     - NÃO desligue o dispositivo
+     - NÃO reinicie o dispositivo
+     - NÃO desconecte do WiFi
+     - Aguarde 30-60 segundos
+
+  ⚡ Migração de v1.2.0 ou anterior:
+     - OBRIGATÓRIO flash via USB (partições diferentes)
+     - Backup de configuração recomendado
+     - Atualizações futuras podem ser via OTA
+
+  🔒 Em caso de falha OTA:
+     - Dispositivo reverte automaticamente
+     - Se não funcionar, use flash.bat via USB
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🔧 ESPECIFICAÇÕES TÉCNICAS PRO
+
+  HARDWARE:
+  - ESP32-D0WD-V3 (Dual Core 240 MHz)
+  - 4 MB Flash, 320 KB RAM
+  - 2x Partições OTA (1.5 MB cada)
+
+  FUNCIONALIDADES:
+  ✅ 4 Canais PWM independentes
+  ✅ 4 Sondas DS18B20 (água, triac, ambiente, extra)
+  ✅ 4 Agendamentos com janelas de temperatura
+  ✅ Modbus Scanner + Perfis Universais
+  ✅ Proteção de Fase (Shelly 3EM)
+  ✅ Tarifários Bi/Tri-Horário
+  ✅ MQTT + Home Assistant
+  ✅ Multi-idioma (PT, EN, ES, FR, DE, IT)
+  ✅ OTA Updates via WiFi
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🆘 TROUBLESHOOTING
+
+  ❓ Porta COM não encontrada?
+  → Instale drivers CH340 ou CP2102
+
+  ❓ Flash falhou?
+  → Tente baud rate 460800 (edite flash.bat)
+  → Use cabo USB de qualidade
+
+  ❓ OTA falhou - sem espaço?
+  → Firmware excedeu 1.5 MB, use flash via USB
+
+  ❓ Não acede à interface?
+  → Verifique IP no router
+  → Use http://solardiverter.local
+  → Conecte ao AP SolarDiverter-XXXXXX
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📞 SUPORTE & DOCUMENTAÇÃO
+
+  📄 README.md         - Instruções completas e detalhadas
+  📋 CHANGELOG.md      - Histórico de todas as versões
+  🔐 checksums.txt     - Verificação de integridade SHA256
+  
+  📁 Repositório: https://github.com/[seu-repo]/solardiverter
+  📧 Email: [seu-email]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📜 LICENÇA & COPYRIGHT
+
+  © 2026 Sérgio da Silva - AlternativaIOT
+  
+  Uso Pessoal e Privado APENAS
+  
+  Qualquer forma de utilização comercial, direta ou indireta — incluindo
+  reprodução, redistribuição, modificação, integração em produtos ou
+  serviços, ou qualquer outra forma de exploração económica — é
+  EXPRESSAMENTE PROIBIDA sem autorização prévia por escrito do autor.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+         Obrigado por usar SolarDiverter PRO! ☀️⚡
+         
+         Maximize o aproveitamento da sua energia solar
+         com o controlador mais avançado do mercado!
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

@@ -1,0 +1,398 @@
+================================================================================
+PROMPT: Implementação do Modo Dimmer (Ângulo de Fase)
+================================================================================
+
+OBJETIVO:
+Adicionar suporte a controlo por ângulo de fase como alternativa ao modo 
+burst-fire (zero-crossing) atual, selecionável via UI.
+
+================================================================================
+HARDWARE NECESSÁRIO
+================================================================================
+
+- H11AA1 (optoacoplador AC) → GPIO 34 (input zero-crossing)
+- TRIAC (BT139 ou similar) + MOC3021 (driver isolado)
+- Snubber RC (100Ω + 100nF 400V) em paralelo com TRIAC
+- Resistor pull-down 10kΩ no gate do TRIAC
+
+Esquema de ligações:
+
+AC Live ──[330Ω]──┬──[H11AA1 pin 1]
+                  │
+AC Neutral ───────┴──[H11AA1 pin 2]
+
+ESP32 3.3V ──[10kΩ]──┬──[H11AA1 pin 5 (coletor)]── GPIO 34
+                     │
+GND ─────────────────┴──[H11AA1 pin 4 (emissor)]
+
+TRIAC com snubber:
+         A2 ────┬──────┬──── Carga ──── Live
+                │      │
+              TRIAC  [100Ω]
+                │      │
+                │   [100nF 400V]
+                │      │
+         A1 ────┴──────┴──── Neutral
+                │
+              Gate ←── ESP32 GPIO 25 (via MOC3021)
+
+================================================================================
+FICHEIROS A MODIFICAR
+================================================================================
+
+1. include/pinout.h
+--------------------------------------------------------------------------------
+Adicionar após os outros pinos:
+
+constexpr uint8_t PIN_ZERO_CROSS = 34;  // H11AA1 output (input-only GPIO)
+
+
+2. include/config.h
+--------------------------------------------------------------------------------
+Na struct SystemConfig, secção pwm, adicionar:
+
+bool use_phase_angle = false;  // false = burst-fire, true = phase angle dimmer
+
+
+3. data/index.html
+--------------------------------------------------------------------------------
+Adicionar na aba PWM/Carga, após "Frequência PWM":
+
+<div class="form-group">
+    <label data-i18n="pwm_mode">Modo de Controlo</label>
+    <div class="radio-group">
+        <label>
+            <input type="radio" name="pwm_mode" value="burst" checked>
+            <span data-i18n="pwm_mode_burst">Zero-Cross (Burst-Fire)</span>
+        </label>
+        <label>
+            <input type="radio" name="pwm_mode" value="phase">
+            <span data-i18n="pwm_mode_phase">Dimmer (Ângulo de Fase)</span>
+        </label>
+    </div>
+    <small class="help-text" data-i18n="pwm_mode_help">
+        Burst-Fire: Cargas grandes. Dimmer: Controlo fino, requer H11AA1.
+    </small>
+</div>
+
+
+4. data/script.js
+--------------------------------------------------------------------------------
+Em loadConfig():
+
+document.querySelector(`input[name="pwm_mode"][value="${data.use_phase_angle ? 'phase' : 'burst'}"]`).checked = true;
+
+Em saveConfig() ou nova função:
+
+const usePhaseAngle = document.querySelector('input[name="pwm_mode"]:checked').value === 'phase';
+
+
+5. src/comms/http_server.cpp
+--------------------------------------------------------------------------------
+GET /api/config - adicionar:
+
+doc["use_phase_angle"] = g_config.pwm.use_phase_angle;
+
+POST /api/config - adicionar:
+
+if (doc.containsKey("use_phase_angle")) {
+    g_config.pwm.use_phase_angle = doc["use_phase_angle"].as<bool>();
+}
+
+
+6. data/i18n.json
+--------------------------------------------------------------------------------
+Adicionar para cada idioma (PT, EN, ES, FR, DE, IT):
+
+PT:
+"pwm_mode": "Modo de Controlo",
+"pwm_mode_burst": "Zero-Cross (Burst-Fire)",
+"pwm_mode_phase": "Dimmer (Ângulo de Fase)",
+"pwm_mode_help": "Burst-Fire para cargas grandes. Dimmer para controlo fino (requer H11AA1)."
+
+EN:
+"pwm_mode": "Control Mode",
+"pwm_mode_burst": "Zero-Cross (Burst-Fire)",
+"pwm_mode_phase": "Dimmer (Phase Angle)",
+"pwm_mode_help": "Burst-Fire for large loads. Dimmer for fine control (requires H11AA1)."
+
+ES:
+"pwm_mode": "Modo de Control",
+"pwm_mode_burst": "Cruce por Cero (Burst-Fire)",
+"pwm_mode_phase": "Dimmer (Ángulo de Fase)",
+"pwm_mode_help": "Burst-Fire para cargas grandes. Dimmer para control fino (requiere H11AA1)."
+
+FR:
+"pwm_mode": "Mode de Contrôle",
+"pwm_mode_burst": "Passage par Zéro (Burst-Fire)",
+"pwm_mode_phase": "Dimmer (Angle de Phase)",
+"pwm_mode_help": "Burst-Fire pour grandes charges. Dimmer pour contrôle fin (nécessite H11AA1)."
+
+DE:
+"pwm_mode": "Steuermodus",
+"pwm_mode_burst": "Nulldurchgang (Burst-Fire)",
+"pwm_mode_phase": "Dimmer (Phasenanschnitt)",
+"pwm_mode_help": "Burst-Fire für große Lasten. Dimmer für Feinsteuerung (erfordert H11AA1)."
+
+IT:
+"pwm_mode": "Modalità di Controllo",
+"pwm_mode_burst": "Zero-Cross (Burst-Fire)",
+"pwm_mode_phase": "Dimmer (Angolo di Fase)",
+"pwm_mode_help": "Burst-Fire per carichi grandi. Dimmer per controllo fine (richiede H11AA1)."
+
+
+================================================================================
+NOVOS FICHEIROS A CRIAR
+================================================================================
+
+7. include/drivers/phase_angle_driver.h
+--------------------------------------------------------------------------------
+
+#ifndef PHASE_ANGLE_DRIVER_H
+#define PHASE_ANGLE_DRIVER_H
+
+#include <Arduino.h>
+#include "pinout.h"
+
+class PhaseAngleDriver {
+public:
+    void init();
+    void setAngle(uint8_t channel, uint8_t angle);  // 0-255 (0°-180°)
+    uint8_t getAngle(uint8_t channel) const;
+    void disable();
+    bool isZeroCrossDetected() const;
+    uint32_t getLastZeroCrossTime() const;
+    
+private:
+    static void IRAM_ATTR onZeroCross();
+    static void IRAM_ATTR onTimer();
+    
+    static volatile uint8_t angles_[4];
+    static volatile uint32_t last_zc_time_;
+    static volatile bool zc_detected_;
+    static hw_timer_t* timer_;
+    static uint8_t active_channel_;
+    bool initialized_ = false;
+};
+
+extern PhaseAngleDriver phase_driver;
+
+#endif
+
+
+8. src/drivers/phase_angle_driver.cpp
+--------------------------------------------------------------------------------
+
+#include "drivers/phase_angle_driver.h"
+
+// Variáveis estáticas para ISR
+volatile uint8_t PhaseAngleDriver::angles_[4] = {0, 0, 0, 0};
+volatile uint32_t PhaseAngleDriver::last_zc_time_ = 0;
+volatile bool PhaseAngleDriver::zc_detected_ = false;
+hw_timer_t* PhaseAngleDriver::timer_ = nullptr;
+uint8_t PhaseAngleDriver::active_channel_ = 0;
+
+// Pinos de saída (mesmos do PWM)
+static const uint8_t OUTPUT_PINS[4] = {PIN_PWM_1, PIN_PWM_2, PIN_PWM_3, PIN_PWM_4};
+
+PhaseAngleDriver phase_driver;
+
+void PhaseAngleDriver::init() {
+    if (initialized_) return;
+    
+    Serial.println("[PHASE] Initializing Phase Angle Driver...");
+    
+    // Configurar pino de zero-crossing como input
+    pinMode(PIN_ZERO_CROSS, INPUT);
+    
+    // Configurar pinos de saída
+    for (int i = 0; i < 4; i++) {
+        pinMode(OUTPUT_PINS[i], OUTPUT);
+        digitalWrite(OUTPUT_PINS[i], LOW);
+    }
+    
+    // Configurar timer hardware (timer 2, prescaler 80 para 1µs)
+    timer_ = timerBegin(2, 80, true);
+    timerAttachInterrupt(timer_, &onTimer, true);
+    
+    // Configurar interrupção no zero-crossing (falling edge)
+    attachInterrupt(digitalPinToInterrupt(PIN_ZERO_CROSS), onZeroCross, FALLING);
+    
+    initialized_ = true;
+    Serial.println("[PHASE] Phase Angle Driver initialized.");
+}
+
+void IRAM_ATTR PhaseAngleDriver::onZeroCross() {
+    last_zc_time_ = micros();
+    zc_detected_ = true;
+    
+    // Usar ângulo do canal ativo (simplificado para 1 canal)
+    uint8_t angle = angles_[active_channel_];
+    
+    if (angle == 0) {
+        // Full power - disparar imediatamente
+        digitalWrite(OUTPUT_PINS[active_channel_], HIGH);
+        delayMicroseconds(20);
+        digitalWrite(OUTPUT_PINS[active_channel_], LOW);
+    } else if (angle < 255) {
+        // Calcular delay baseado no ângulo
+        // 50Hz = 10ms por meio-ciclo = 10000µs
+        // angle 0 = 100µs (quase full), angle 255 = 9900µs (quase zero)
+        uint32_t delay_us = 100 + ((uint32_t)angle * 9800 / 255);
+        
+        timerAlarmWrite(timer_, delay_us, false);
+        timerAlarmEnable(timer_);
+    }
+    // angle == 255 significa zero power, não disparar
+}
+
+void IRAM_ATTR PhaseAngleDriver::onTimer() {
+    // Disparar TRIAC com pulso curto
+    digitalWrite(OUTPUT_PINS[active_channel_], HIGH);
+    delayMicroseconds(20);
+    digitalWrite(OUTPUT_PINS[active_channel_], LOW);
+}
+
+void PhaseAngleDriver::setAngle(uint8_t channel, uint8_t angle) {
+    if (channel >= 4) return;
+    angles_[channel] = angle;
+    active_channel_ = channel;
+}
+
+uint8_t PhaseAngleDriver::getAngle(uint8_t channel) const {
+    if (channel >= 4) return 0;
+    return angles_[channel];
+}
+
+void PhaseAngleDriver::disable() {
+    if (!initialized_) return;
+    
+    detachInterrupt(digitalPinToInterrupt(PIN_ZERO_CROSS));
+    timerAlarmDisable(timer_);
+    
+    for (int i = 0; i < 4; i++) {
+        digitalWrite(OUTPUT_PINS[i], LOW);
+        angles_[i] = 255;  // Zero power
+    }
+}
+
+bool PhaseAngleDriver::isZeroCrossDetected() const {
+    return zc_detected_;
+}
+
+uint32_t PhaseAngleDriver::getLastZeroCrossTime() const {
+    return last_zc_time_;
+}
+
+
+================================================================================
+MODIFICAÇÕES NO PWM DRIVER EXISTENTE
+================================================================================
+
+9. src/drivers/pwm_driver.cpp
+--------------------------------------------------------------------------------
+Modificar setDuty() para usar phase angle quando configurado:
+
+#include "drivers/phase_angle_driver.h"
+
+void PWMDriver::setDuty(uint8_t channel, uint8_t duty) {
+    if (channel >= PWM_NUM_CHANNELS) return;
+    
+    channels_[channel].current_duty = duty;
+    
+    if (g_config.pwm.use_phase_angle) {
+        // Modo phase angle - converter duty para ângulo (invertido)
+        // duty 255 = full power = angle 0
+        // duty 0 = zero power = angle 255
+        phase_driver.setAngle(channel, 255 - duty);
+    } else {
+        // Modo burst-fire (atual)
+        ledcWrite(PWM_CHANNELS[channel], duty);
+    }
+    
+    channels_[channel].is_ramping = false;
+}
+
+
+================================================================================
+LÓGICA DO PHASE ANGLE
+================================================================================
+
+Diagrama temporal (50Hz):
+
+    |<-------- 10ms -------->|<-------- 10ms -------->|
+    |                        |                        |
+    ___                   ___                   ___
+   /   \                 /   \                 /   \      <- Onda AC
+  /     \               /     \               /     \
+_/       \_____________/       \_____________/       \___
+    ^                      ^
+    |                      |
+Zero-Cross             Zero-Cross
+
+Angle = 0 (Full Power):
+    |<-100µs->|
+    ^         ^
+    ZC      TRIAC dispara (delay mínimo)
+
+Angle = 127 (50% Power):
+    |<--- ~5ms --->|
+    ^              ^
+    ZC           TRIAC dispara (meio do ciclo)
+
+Angle = 255 (Zero Power):
+    Não dispara o TRIAC
+
+
+================================================================================
+TESTES NECESSÁRIOS
+================================================================================
+
+1. Verificar deteção de zero-crossing:
+   - Ligar H11AA1 ao GPIO 34
+   - Verificar via Serial se zc_detected_ fica true
+   - Medir frequência dos pulsos (deve ser ~100Hz para 50Hz AC)
+
+2. Testar timing do disparo:
+   - Usar osciloscópio para verificar delay vs ângulo
+   - Angle 0 → ~100µs após ZC
+   - Angle 127 → ~5ms após ZC
+   - Angle 255 → sem disparo
+
+3. Testar com carga resistiva:
+   - Usar lâmpada incandescente primeiro (visual)
+   - Depois testar com termoacumulador
+   - Verificar estabilidade
+
+4. Verificar transição entre modos:
+   - Mudar de burst-fire para phase-angle sem reiniciar
+   - Verificar que não há picos nem comportamentos erráticos
+
+
+================================================================================
+NOTAS IMPORTANTES
+================================================================================
+
+- O modo phase angle só funciona com hardware H11AA1 + TRIAC
+- Sem o hardware, manter burst-fire automaticamente
+- Considerar deteção automática (verificar se há pulsos no GPIO 34)
+- Para cargas grandes (>2kW), burst-fire continua a ser preferível
+- Phase angle gera mais EMI - usar snubber é obrigatório
+- GPIO 34 é input-only, perfeito para esta aplicação
+
+
+================================================================================
+COMPARAÇÃO DOS MODOS
+================================================================================
+
+| Característica      | Burst-Fire (atual) | Phase Angle       |
+|---------------------|-------------------|-------------------|
+| Hardware extra      | Não               | H11AA1 + TRIAC    |
+| EMI                 | Mínimo            | Moderado          |
+| Flicker             | Em cargas pequenas| Nenhum            |
+| Precisão            | ~100ms            | ~100µs            |
+| Complexidade código | Baixa             | Média             |
+| Cargas grandes      | Ideal             | Funciona          |
+| Cargas pequenas     | Flicker possível  | Ideal             |
+
+================================================================================

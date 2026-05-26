@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fluxo Bidirecional com SOC</title>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  display: grid;
+  place-items: center;
+  height: 100vh;
+  margin: 0;
+  background: #f4f4f9;
+}
+
+/* GRID PRINCIPAL */
+.flow {
+  display: grid;
+  grid-template-columns: max-content 40px max-content 40px max-content 40px max-content;
+  grid-template-rows: auto 40px auto 40px auto;
+  grid-template-areas:
+    ". . . . pv . ."
+    ". . . . v1 . ."
+    "rede l1 casa l2 inversor l3 bateria"
+    ". . v2 . . . ."
+    ". . diverter l4 resistencia . .";
+  gap: 8px;
+  width: 50%;
+  max-width: 1200px;
+}
+
+/* CAIXAS — mais baixas + sombra suave */
+.box {
+  width: 120px;
+  height: 50px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  border: 3px solid #ccc;
+  border-radius: 20px;
+  background: #fff;
+  font-size: 1rem;
+  font-weight: bold;
+
+  box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+}
+
+/* SOC */
+#soc {
+  font-size: 0.75rem;
+  margin-top: 2px;
+  color: #333;
+}
+
+/* LINHAS */
+.flow-line, .flow-line-vertical {
+  position: relative;
+  border-radius: 1px;
+}
+
+.flow-line {
+  height: 8px;
+  align-self: center;
+}
+
+.flow-line-vertical {
+  width: 8px;
+  height: 40px;
+  justify-self: center;
+}
+
+/* VALORES NAS LINHAS */
+.flow-line span {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.8rem;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.flow-line-vertical span {
+  position: absolute;
+  top: 1%;
+  left: 20px;
+  transform: translateY(-50%);
+  font-size: 0.8rem;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+/* ANIMAÇÕES — velocidade reduzida (3s) */
+.flow-green {
+  background: linear-gradient(90deg,#00c853 50%,transparent 50%);
+  background-size: 200% 100%;
+  animation: flowRight 3s linear infinite;
+}
+
+.flow-red {
+  background: linear-gradient(270deg,#ff5252 50%,transparent 50%);
+  background-size: 200% 100%;
+  animation: flowLeft 4s linear infinite;
+}
+
+.flow-blue {
+  background: linear-gradient(270deg,#2196f3 50%,transparent 50%);
+  background-size: 200% 100%;
+  animation: flowLeft 4s linear infinite;
+}
+
+.flow-green-vertical {
+  background: linear-gradient(180deg,#00c853 50%,transparent 50%);
+  background-size: 100% 200%;
+  animation: flowDown 4s linear infinite;
+}
+
+.flow-red-vertical {
+  background: linear-gradient(0deg,#ff5252 50%,transparent 50%);
+  background-size: 100% 200%;
+  animation: flowUp 4s linear infinite;
+}
+
+/* DIREÇÃO CORRIGIDA AQUI */
+@keyframes flowDown {
+  from { background-position: 0 200%; }
+  to   { background-position: 0 -200%; }
+}
+
+@keyframes flowUp {
+  from { background-position: 0 -200%; }
+  to   { background-position: 0 200%; }
+}
+
+@keyframes flowRight { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes flowLeft  { from { background-position: -200% 0; } to { background-position: 200% 0; } }
+
+/* RESPONSIVO */
+@media (max-width: 600px) {
+  .flow {
+    transform: scale(0.78);
+    transform-origin: top center;
+  }
+  .box {
+    width: 120px;
+    height: 50px;
+    font-size: 0.9rem;
+  }
+  #soc {
+    font-size: 0.7rem;
+  }
+  .flow-line span,
+  .flow-line-vertical span {
+    font-size: 0.7rem;
+  }
+}
+</style>
+</head>
+<body>
+
+<div class="flow">
+
+  <!-- PV -->
+  <div class="box" style="grid-area: pv;">☀️ PV</div>
+  <div id="v1" class="flow-line-vertical flow-green-vertical" style="grid-area: v1;"><span>3200 W</span></div>
+
+  <!-- Rede → Casa -->
+  <div class="box" style="grid-area: rede;">⚡ Rede</div>
+  <div id="l1a" class="flow-line flow-green" style="grid-area: l1;"><span>500 W</span></div>
+  <div id="l1b" class="flow-line flow-red" style="grid-area: l1;"></div>
+
+  <!-- Casa -->
+  <div class="box" style="grid-area: casa;">🏠 Casa</div>
+
+  <!-- Casa ↔ Inversor -->
+  <div id="l2a" class="flow-line flow-red" style="grid-area: l2;"><span>1500 W</span></div>
+  <div id="l2b" class="flow-line flow-green" style="grid-area: l2;"></div>
+
+  <!-- Inversor -->
+  <div class="box" style="grid-area: inversor;">🔁 Inversor</div>
+
+  <!-- Inversor ↔ Bateria -->
+  <div id="l3a" class="flow-line flow-green" style="grid-area: l3;"><span>800 W</span></div>
+  <div id="l3b" class="flow-line flow-blue" style="grid-area: l3;"></div>
+
+  <!-- Bateria -->
+  <div class="box" style="grid-area: bateria;">
+    🔋 Bateria
+    <span id="soc">SOC: 72%</span>
+  </div>
+
+  <!-- Casa → Diverter -->
+  <div id="v2" class="flow-line-vertical flow-green-vertical" style="grid-area: v2;"><span>300 W</span></div>
+
+  <!-- Diverter -->
+  <div class="box" style="grid-area: diverter;">🤖 Diverter</div>
+
+  <!-- Diverter → Resistência -->
+  <div id="l4" class="flow-line flow-green" style="grid-area: l4;"><span>200 W</span></div>
+
+  <!-- Resistência -->
+  <div class="box" style="grid-area: resistencia;">♨️ Resistência</div>
+
+</div>
+
+</body>
+</html>

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SolarDiverter - WiFi Setup</title>
+    <style>
+        body { font-family: sans-serif; background: #f4f4f4; text-align: center; padding: 20px; }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); max-width: 400px; margin: auto; }
+        h1 { color: #2c3e50; }
+        select, input, button { width: 100%; padding: 10px; margin: 10px 0; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        button { background: #27ae60; color: white; border: none; cursor: pointer; font-weight: bold; }
+        button:hover { background: #219150; }
+        .networks { text-align: left; }
+        .pw-wrap { position: relative; }
+        .pw-wrap input { padding-right: 40px; }
+        .pw-wrap .pw-toggle { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; font-size: 1.2em; opacity: 0.5; width: auto; margin: 0; padding: 6px 8px; }
+        .pw-wrap .pw-toggle:hover { opacity: 1; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>SolarDiverter</h1>
+        <p>Configuração WiFi inicial</p>
+        <form action="/config" method="POST" id="wifi-form">
+            <div class="networks">
+                <label>Redes Disponíveis:</label>
+                <select id="ssid-select" onchange="document.getElementById('ssid-input').value = this.value">
+                    <option value="">A carregar redes...</option>
+                </select>
+            </div>
+            <input type="text" name="ssid" id="ssid-input" placeholder="SSID Manual" required>
+            <div class="pw-wrap">
+                <input type="password" name="wifi_pass" id="setup-pass" placeholder="Palavra-passe">
+                <button type="button" class="pw-toggle" onclick="var p=document.getElementById('setup-pass');if(p.type==='password'){p.type='text';this.textContent='\ud83d\ude48'}else{p.type='password';this.textContent='\ud83d\udc41'}">👁</button>
+            </div>
+            <button type="submit">Ligar e Reiniciar</button>
+        </form>
+    </div>
+
+    <script>
+        function doScan() {
+            const select = document.getElementById('ssid-select');
+            select.innerHTML = '<option value="">A procurar redes...</option>';
+            pollScan();
+        }
+
+        function pollScan() {
+            const select = document.getElementById('ssid-select');
+            fetch('/scan')
+                .then(r => {
+                    if (!r.ok) throw new Error("Erro no servidor");
+                    return r.json();
+                })
+                .then(data => {
+                    if (data.status === 'scanning') {
+                        // Ainda a procurar, tentar novamente em 1.5s
+                        setTimeout(pollScan, 1500);
+                        return;
+                    }
+                    if (data.status === 'error') {
+                        throw new Error('Scan failed');
+                    }
+                    // data.status === 'done', data.networks contém as redes
+                    const networks = data.networks || [];
+                    if (networks.length === 0) {
+                        select.innerHTML = '<option value="">Nenhuma rede encontrada</option>';
+                        return;
+                    }
+                    select.innerHTML = '<option value="">Selecione uma rede...</option>';
+                    networks.forEach(net => {
+                        if (net.ssid === "") return;
+                        const opt = document.createElement('option');
+                        opt.value = net.ssid;
+                        opt.text = `${net.ssid} (${net.rssi}dBm)`;
+                        select.appendChild(opt);
+                    });
+                })
+                .catch(err => {
+                    console.error(err);
+                    select.innerHTML = '<option value="">Erro ao carregar redes. Clique para tentar novamente</option>';
+                    select.onclick = () => { select.onclick = null; doScan(); };
+                });
+        }
+
+        // Iniciar scan ao carregar
+        doScan();
+
+        document.getElementById('wifi-form').onsubmit = function(e) {
+            e.preventDefault();
+            const formData = new FormData(this);
+            const data = {};
+            formData.forEach((value, key) => data[key] = value);
+            
+            // Mostrar estado de ligação
+            const safeSSID = document.createElement('span');
+            safeSSID.textContent = data.ssid;
+            const ssidHtml = safeSSID.innerHTML;
+            document.body.innerHTML = `
+                <div class="card">
+                    <h1>&#8987; A ligar...</h1>
+                    <p>A guardar configuração...</p>
+                    <p>Aguarde...</p>
+                </div>
+            `;
+            
+            fetch('/setup_config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            })
+            .then(r => r.json())
+            .then(resp => {
+                if (resp.status === "ok") {
+                    // Sucesso - configuração guardada
+                    const deviceIP = resp.ip || '';
+                    const ipLink = deviceIP ? `http://${deviceIP}` : 'http://solardiverter';
+                    const ipDisplay = deviceIP || 'solardiverter';
+                    
+                    // Abrir aba com IP (mais fiável que hostnames)
+                    if (deviceIP) {
+                        window.open(`http://${deviceIP}`, '_blank');
+                    } else {
+                        // Fallback: tentar NetBIOS (Windows)
+                        window.open('http://solardiverter', '_blank');
+                    }
+                    
+                    document.body.innerHTML = `
+                        <div class="card">
+                            <h1>&#10004; ${deviceIP ? 'Ligado!' : 'Configuração Guardada!'}</h1>
+                            ${deviceIP ? `<p style="background:#d4edda; padding:10px; border-radius:5px; font-size:1.2em;"><b>IP obtido: ${deviceIP}</b></p>` : ''}
+                            <p>O dispositivo irá reiniciar e ligar à rede <b>${ssidHtml}</b>.</p>
+                            <div style="background:#e8f5e9; padding:15px; border-radius:8px; margin:15px 0; border-left:4px solid #27ae60;">
+                                <p style="margin:0 0 10px 0;"><b>Próximos passos:</b></p>
+                                <ol style="text-align:left; padding-left: 20px; margin:0;">
+                                    <li>Reconecte o seu dispositivo à rede <b>${ssidHtml}</b></li>
+                                    <li>Aceda a uma das abas abertas (ou links abaixo)</li>
+                                </ol>
+                            </div>
+                            <p style="background:#fff3cd; padding:12px; border-radius:5px; margin:15px 0; border-left:4px solid #ffc107;">
+                                &#128279; <b>Abas abertas automaticamente</b><br>
+                                Após reconectar ao WiFi, verifique as abas abertas.
+                            </p>
+                            <p style="margin-top:15px; font-size:0.9em;">
+                                ${deviceIP ? `<b>&#127775; Recomendado:</b> <a href="http://${deviceIP}" target="_blank">http://${deviceIP}</a><br>` : ''}
+                                <b>Windows:</b> <a href="http://solardiverter" target="_blank">http://solardiverter</a><br>
+                                <b>Mac/Linux:</b> <a href="http://solardiverter.local" target="_blank">http://solardiverter.local</a>
+                            </p>
+                            <p style="color:#888; font-size:0.85em; margin-top:10px;">
+                                O dispositivo irá reiniciar em breve...
+                            </p>
+                        </div>
+                    `;
+                } else {
+                    // Erro reportado pelo servidor
+                    document.body.innerHTML = `
+                        <div class="card">
+                            <h1>&#9888; Erro</h1>
+                            <p>${resp.message || 'Falha ao guardar configuração.'}</p>
+                            <button onclick="location.reload()">Tentar novamente</button>
+                        </div>
+                    `;
+                }
+            })
+            .catch(() => {
+                // Erro de rede (pode ser o restart a acontecer)
+                document.body.innerHTML = `
+                    <div class="card">
+                        <h1>&#10004; Configuração enviada</h1>
+                        <p>O dispositivo está a reiniciar e a ligar à rede <b>${ssidHtml}</b>.</p>
+                        <p>Consulte o router para encontrar o IP do <b>SolarDiverter</b>.</p>
+                        <p style="margin-top:15px; font-size:0.9em;">
+                            <b>Windows:</b> <a href="http://solardiverter">http://solardiverter</a><br>
+                            <b>Mac/Linux:</b> <a href="http://solardiverter.local">http://solardiverter.local</a><br>
+                            <b>Ou consulte o router para encontrar o IP</b>
+                        </p>
+                    </div>
+                `;
+            });
+        };
+    </script>
+</body>
+</html>

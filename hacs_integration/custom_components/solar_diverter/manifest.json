@@ -1,0 +1,11 @@
+{
+  "domain": "solar_diverter",
+  "name": "SolarDiverter",
+  "version": "1.0.0",
+  "codeowners": [],
+  "requirements": [],
+  "iot_class": "local_polling",
+  "config_flow": true,
+  "documentation": "https://github.com/your-user/ha-solar-diverter",
+  "issue_tracker": "https://github.com/your-user/ha-solar-diverter/issues"
+}

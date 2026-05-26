@@ -1,0 +1,28 @@
+[
+  {
+    "code": "SOLAR1234",
+    "name": "Casa Sérgio",
+    "device_id": "50db7bd6eb4c",
+    "ip": "192.168.1.100",
+    "transport": "auto",
+    "mqtt_broker": "192.168.1.10",
+    "mqtt_port": 1883,
+    "mqtt_user": "",
+    "mqtt_pass": "",
+    "http_user": "",
+    "http_pass": ""
+  },
+  {
+    "code": "SOLAR5678",
+    "name": "Casa Cliente 2",
+    "device_id": "aabbccddeeff",
+    "ip": "192.168.2.100",
+    "transport": "http",
+    "mqtt_broker": "",
+    "mqtt_port": 1883,
+    "mqtt_user": "",
+    "mqtt_pass": "",
+    "http_user": "",
+    "http_pass": ""
+  }
+]

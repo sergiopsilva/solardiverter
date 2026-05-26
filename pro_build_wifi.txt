@@ -1,0 +1,141 @@
+﻿Processing esp32dev (platform: espressif32; board: esp32dev; framework: arduino)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/esp32dev.html
+PLATFORM: Espressif 32 (6.12.0) > Espressif ESP32 Dev Module
+HARDWARE: ESP32 240MHz, 320KB RAM, 4MB Flash
+DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-prog, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES: 
+ - framework-arduinoespressif32 @ 3.20017.241212+sha.dcc1105b 
+ - tool-esptoolpy @ 2.40900.250804 (4.9.0) 
+ - toolchain-xtensa-esp32 @ 8.4.0+2021r2-patch5
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 41 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- ArduinoJson @ 7.4.2
+|-- PubSubClient @ 2.8.0
+|-- OneWire @ 2.3.8
+|-- DallasTemperature @ 4.0.6
+|-- ModbusMaster @ 2.0.1+sha.3a05ff8
+|-- ArduinoModbus @ 1.0.9
+|-- ESP8266 and ESP32 OLED driver for SSD1306 displays @ 4.6.2
+|-- SPIFFS @ 2.0.0
+|-- Update @ 2.0.0
+|-- ESPmDNS @ 2.0.0
+|-- FS @ 2.0.0
+|-- NetBIOS @ 2.0.0
+|-- WiFi @ 2.0.0
+|-- Wire @ 2.0.0
+|-- WebServer @ 2.0.0
+|-- DNSServer @ 2.0.0
+|-- HTTPClient @ 2.0.0
+Building in release mode
+Compiling .pio\build\esp32dev\src\comms\http_server.cpp.o
+platformio : src/comms/http_server.cpp: In member function 'void 
+HTTPServer::handleConfigPost()':
+At line:1 char:33
++ cd d:\1002copiacopia2002ok\pro; platformio run 2>&1 | Out-File -FileP ...
++                                 ~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (src/comms/http_...eConfigPost()'::Stri 
+   ng) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+src/comms/http_server.cpp:966:51: warning: 'bool 
+ArduinoJson::V742PB22::JsonObject::containsKey(const TString&) const [with TString 
+= char [9]; typename ArduinoJson::V742PB22::detail::enable_if<ArduinoJson::V742PB22:
+:detail::IsString<TString>::value, int>::type <anonymous> = 0]' is deprecated: use 
+obj[key].is<T>() instead [-Wdeprecated-declarations]
+                 if (sensors.containsKey("water_id")) 
+strlcpy(g_config.sensors.water_id, sensors["water_id"] | "", 
+sizeof(g_config.sensors.water_id));
+                                                   ^
+In file included from .pio/libdeps/esp32dev/ArduinoJson/src/ArduinoJson.hpp:39,
+                 from .pio/libdeps/esp32dev/ArduinoJson/src/ArduinoJson.h:9,
+                 from include/comms/http_server.h:6,
+                 from src/comms/http_server.cpp:1:
+.pio/libdeps/esp32dev/ArduinoJson/src/ArduinoJson/Object/JsonObject.hpp:168:8: 
+note: declared here
+   bool containsKey(const TString& key) const {
+        ^~~~~~~~~~~
+src/comms/http_server.cpp:967:51: warning: 'bool 
+ArduinoJson::V742PB22::JsonObject::containsKey(const TString&) const [with TString 
+= char [9]; typename ArduinoJson::V742PB22::detail::enable_if<ArduinoJson::V742PB22:
+:detail::IsString<TString>::value, int>::type <anonymous> = 0]' is deprecated: use 
+obj[key].is<T>() instead [-Wdeprecated-declarations]
+                 if (sensors.containsKey("triac_id")) 
+strlcpy(g_config.sensors.triac_id, sensors["triac_id"] | "", 
+sizeof(g_config.sensors.triac_id));
+                                                   ^
+In file included from .pio/libdeps/esp32dev/ArduinoJson/src/ArduinoJson.hpp:39,
+                 from .pio/libdeps/esp32dev/ArduinoJson/src/ArduinoJson.h:9,
+                 from include/comms/http_server.h:6,
+                 from src/comms/http_server.cpp:1:
+.pio/libdeps/esp32dev/ArduinoJson/src/ArduinoJson/Object/JsonObject.hpp:168:8: 
+note: declared here
+   bool containsKey(const TString& key) const {
+        ^~~~~~~~~~~
+src/comms/http_server.cpp:968:49: warning: 'bool 
+ArduinoJson::V742PB22::JsonObject::containsKey(const TString&) const [with TString 
+= char [7]; typename ArduinoJson::V742PB22::detail::enable_if<ArduinoJson::V742PB22:
+:detail::IsString<TString>::value, int>::type <anonymous> = 0]' is deprecated: use 
+obj[key].is<T>() instead [-Wdeprecated-declarations]
+                 if (sensors.containsKey("env_id")) 
+strlcpy(g_config.sensors.env_id, sensors["env_id"] | "", 
+sizeof(g_config.sensors.env_id));
+                                                 ^
+In file included from .pio/libdeps/esp32dev/ArduinoJson/src/ArduinoJson.hpp:39,
+                 from .pio/libdeps/esp32dev/ArduinoJson/src/ArduinoJson.h:9,
+                 from include/comms/http_server.h:6,
+                 from src/comms/http_server.cpp:1:
+.pio/libdeps/esp32dev/ArduinoJson/src/ArduinoJson/Object/JsonObject.hpp:168:8: 
+note: declared here
+   bool containsKey(const TString& key) const {
+        ^~~~~~~~~~~
+src/comms/http_server.cpp:969:51: warning: 'bool 
+ArduinoJson::V742PB22::JsonObject::containsKey(const TString&) const [with TString 
+= char [9]; typename ArduinoJson::V742PB22::detail::enable_if<ArduinoJson::V742PB22:
+:detail::IsString<TString>::value, int>::type <anonymous> = 0]' is deprecated: use 
+obj[key].is<T>() instead [-Wdeprecated-declarations]
+                 if (sensors.containsKey("extra_id")) 
+strlcpy(g_config.sensors.extra_id, sensors["extra_id"] | "", 
+sizeof(g_config.sensors.extra_id));
+                                                   ^
+In file included from .pio/libdeps/esp32dev/ArduinoJson/src/ArduinoJson.hpp:39,
+                 from .pio/libdeps/esp32dev/ArduinoJson/src/ArduinoJson.h:9,
+                 from include/comms/http_server.h:6,
+                 from src/comms/http_server.cpp:1:
+.pio/libdeps/esp32dev/ArduinoJson/src/ArduinoJson/Object/JsonObject.hpp:168:8: 
+note: declared here
+   bool containsKey(const TString& key) const {
+        ^~~~~~~~~~~
+src/comms/http_server.cpp:970:53: warning: 'bool 
+ArduinoJson::V742PB22::JsonObject::containsKey(const TString&) const [with TString 
+= char [11]; typename ArduinoJson::V742PB22::detail::enable_if<ArduinoJson::V742PB22
+::detail::IsString<TString>::value, int>::type <anonymous> = 0]' is deprecated: use 
+obj[key].is<T>() instead [-Wdeprecated-declarations]
+                 if (sensors.containsKey("extra_name")) 
+strlcpy(g_config.sensors.extra_name, sensors["extra_name"] | "", 
+sizeof(g_config.sensors.extra_name));
+                                                     ^
+In file included from .pio/libdeps/esp32dev/ArduinoJson/src/ArduinoJson.hpp:39,
+                 from .pio/libdeps/esp32dev/ArduinoJson/src/ArduinoJson.h:9,
+                 from include/comms/http_server.h:6,
+                 from src/comms/http_server.cpp:1:
+.pio/libdeps/esp32dev/ArduinoJson/src/ArduinoJson/Object/JsonObject.hpp:168:8: 
+note: declared here
+   bool containsKey(const TString& key) const {
+        ^~~~~~~~~~~
+Linking .pio\build\esp32dev\firmware.elf
+Retrieving maximum program size .pio\build\esp32dev\firmware.elf
+Checking size .pio\build\esp32dev\firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [==        ]  19.4% (used 63676 bytes from 327680 bytes)
+Flash: [====      ]  40.5% (used 1272849 bytes from 3145728 bytes)
+Building .pio\build\esp32dev\firmware.bin
+esptool.py v4.9.0
+Creating esp32 image...
+Merged 27 ELF sections
+Successfully created esp32 image.
+========================= [SUCCESS] Took 37.96 seconds =========================

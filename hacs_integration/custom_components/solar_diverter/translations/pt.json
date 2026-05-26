@@ -1,0 +1,25 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "SolarDiverter",
+        "description": "Liga ao teu dispositivo SolarDiverter ESP32.",
+        "data": {
+          "host": "Endereco IP ou hostname",
+          "port": "Porta",
+          "username": "Utilizador (deixa em branco se a autenticacao estiver desativada)",
+          "password": "Palavra-passe (deixa em branco se a autenticacao estiver desativada)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Nao foi possivel ligar ao dispositivo. Verifica o IP e a porta.",
+      "invalid_auth": "Utilizador ou palavra-passe invalidos.",
+      "not_solar_diverter": "Ligacao estabelecida mas o dispositivo nao parece ser um SolarDiverter.",
+      "unknown": "Erro inesperado."
+    },
+    "abort": {
+      "already_configured": "Dispositivo ja configurado."
+    }
+  }
+}

@@ -1,0 +1,78 @@
+========================================
+SolarDiverter PRO v1.3.2
+========================================
+
+Release Date: 2026-05-07
+Build: 1.3.2-pro-2
+
+FIRMWARE INFO
+-------------
+Version: 1.3.2
+Size: 1,249,632 bytes (~1.19 MB)
+Flash Usage: ~79.4% of 1.5 MB
+RAM Usage: ~80,548 bytes (24.6%)
+Platform: ESP32 (Espressif32)
+Framework: Arduino
+
+SPIFFS INFO
+-----------
+Size: 917,504 bytes (896 KB)
+Partition: 0x310000 - 0x3F0000
+Contents: Web UI files ONLY (no config.json)
+
+FIRST BOOT BEHAVIOR
+-------------------
+After fresh install (erase_flash + write_flash):
+- Device creates WiFi AP: "SolarDiverter-Setup"
+- Password: none (open network) or "12345678" (check WiFiManager)
+- Access: http://192.168.4.1
+- Configure WiFi in Setup tab
+- Device reboots and connects to your network
+- Settings saved to /config.json in SPIFFS
+
+Security:
+- If WiFi connection fails -> returns to AP mode
+- If config corrupted -> returns to AP mode
+- If SSID empty -> returns to AP mode
+
+MAIN CHANGES (build 2 - 2026-05-07)
+------------------------------------
+- SunSpec/Modbus NaN sentinel filter in ALL TCP inverter drivers
+  (FoxESS, GoodWe, Growatt, Solax, Sigenergy, Solis + base class)
+  Prevents 0x80000000 / 0xFFFF values from corrupting the control loop
+- UI: Phase margin shows N/A when phase protection is disabled
+- UI: Phase imbalance bar now uses correct signed-average calculation
+- UI: New "Total (L1+L2+L3)" field in phase power grid
+- i18n: phase_total key in 6 languages
+
+MAIN CHANGES (build 1 - 2026-05-04)
+-------------------------------------
+- Fixed SMA WebConnect HTTP driver for modern firmware
+- Correct endpoint: /dyn/getAllOnlValues.json
+- Fallback support for older firmware
+- Null power at night no longer triggers offline status
+- Simplified POST body for compatibility
+
+INSTALLATION
+------------
+First time / from v1.2.0 or earlier:
+  flash.bat COM4
+
+OTA Update (from v1.3.0-OTA or later):
+  Web UI: System tab → OTA Updates → Upload firmware_pro.bin
+
+SMA VERIFICATION
+----------------
+1. Configure SMA WebConnect HTTP source
+2. IP: inverter local IP (e.g., 192.168.1.108)
+3. Port: 80
+4. Password: user group "istl" password
+5. Check Dashboard: status should be "Online"
+6. At night: should show 0W, NOT "error"
+
+SUPPORT
+-------
+GitHub: github.com/alternativaiot/solardiverter
+Email: suporte@alternativaiot.com
+
+Copyright © 2026 Sérgio da Silva - AlternativaIOT

@@ -1,0 +1,726 @@
+{
+  "brands": [
+    {
+      "id": "shelly",
+      "name": "Shelly",
+      "icon": "🔌",
+      "protocol": "http",
+      "models": [
+        {
+          "id": "shelly_em",
+          "name": "Shelly EM (Gen1)",
+          "type": "shelly_http",
+          "tested": true,
+          "supports_battery": false,
+          "hint": "Shelly EM Gen1. Use o IP local. Lê potência de rede via HTTP/JSON."
+        },
+        {
+          "id": "shelly_3em",
+          "name": "Shelly 3EM (Gen1) - Com Fases",
+          "type": "shelly_3em",
+          "tested": true,
+          "supports_battery": false,
+          "hint": "Shelly 3EM trifásico Gen1 com suporte a configuração de fases. Após guardar, configure as opções de fase que aparecem abaixo."
+        },
+        {
+          "id": "shelly_pro_3em",
+          "name": "Shelly Pro 3EM (Gen2)",
+          "type": "shelly_pro_http",
+          "tested": true,
+          "supports_battery": false,
+          "hint": "Shelly Pro 3EM Gen2. API RPC em /rpc/EM.GetStatus?id=0"
+        },
+        {
+          "id": "shelly_pro_em50",
+          "name": "Shelly Pro EM 50 (Gen2)",
+          "type": "shelly_pro_http",
+          "tested": false,
+          "supports_battery": false,
+          "hint": "[TESTING] Shelly Pro EM 50. API Gen2 igual ao Pro 3EM."
+        },
+        {
+          "id": "shelly_em_gen3",
+          "name": "Shelly EM Gen3",
+          "type": "shelly_em_gen3",
+          "tested": false,
+          "supports_battery": false,
+          "hint": "[TESTING] Shelly EM Gen3. API RPC /rpc/Shelly.GetStatus → em:0.total_act_power"
+        }
+      ]
+    },
+    {
+      "id": "goodwe",
+      "name": "GoodWe",
+      "icon": "🟦",
+      "protocol": "modbus_tcp",
+      "models": [
+        {
+          "id": "goodwe_et",
+          "name": "ET / EH / BH / BT Series (Híbrido)",
+          "type": "goodwe_tcp",
+          "tested": true,
+          "supports_battery": true,
+          "port": 502,
+          "registers": {
+            "grid_power": 35138,
+            "pv_power": 35105,
+            "battery_soc": 37007
+          },
+          "hint": "Inversores híbridos GoodWe. Ativar Modbus TCP no inversor."
+        },
+        {
+          "id": "goodwe_dns",
+          "name": "DNS / ES / EM Series",
+          "type": "goodwe_tcp",
+          "tested": false,
+          "supports_battery": false,
+          "port": 502,
+          "registers": {
+            "grid_power": 35138,
+            "pv_power": 35105
+          },
+          "hint": "[TESTING] Inversores string GoodWe. Mapas podem variar."
+        }
+      ]
+    },
+    {
+      "id": "growatt",
+      "name": "Growatt",
+      "icon": "🌱",
+      "protocol": "modbus_tcp",
+      "models": [
+        {
+          "id": "growatt_tl",
+          "name": "TL / TL-X Series (String)",
+          "type": "growatt_tcp",
+          "tested": false,
+          "supports_battery": false,
+          "port": 502,
+          "registers": {
+            "pv_power": "1-2",
+            "grid_power": "35-36"
+          },
+          "hint": "[TESTING] Inversores string Growatt. Requer ShineLink ou gateway Modbus TCP."
+        },
+        {
+          "id": "growatt_sph",
+          "name": "SPH / SPA Series (Híbrido GEN3)",
+          "type": "growatt_tcp",
+          "tested": false,
+          "supports_battery": true,
+          "port": 502,
+          "registers": {
+            "pv_power": "1-2",
+            "grid_power": "1023-1024",
+            "battery_discharge": "1009-1010",
+            "battery_charge": "1011-1012",
+            "battery_soc": 1014
+          },
+          "hint": "[TESTING] Híbridos Growatt GEN3 (SPH 3-10kW). Requer ShineLink ou gateway."
+        },
+        {
+          "id": "growatt_min",
+          "name": "MIN TL-XH / MOD TL3-XH (GEN4)",
+          "type": "growatt_tcp",
+          "tested": false,
+          "supports_battery": true,
+          "port": 502,
+          "registers": {
+            "pv_power": "3007+3011",
+            "grid_power": "3023-3024",
+            "battery_discharge": "3178-3179",
+            "battery_charge": "3180-3181",
+            "battery_soc": 3171
+          },
+          "hint": "[TESTING] Híbridos Growatt GEN4. Registos 3xxx. Requer ShineLink."
+        }
+      ]
+    },
+    {
+      "id": "foxess",
+      "name": "FoxESS",
+      "icon": "🦊",
+      "protocol": "modbus_tcp",
+      "models": [
+        {
+          "id": "foxess_h",
+          "name": "H1 / H3 / AC Series (Híbrido)",
+          "type": "foxess_tcp",
+          "tested": false,
+          "supports_battery": true,
+          "port": 502,
+          "slave_id": 247,
+          "registers": {
+            "grid_power": 31014,
+            "pv_power": "31002+31005",
+            "battery_power": 31022,
+            "battery_soc": 31024
+          },
+          "hint": "[TESTING] Híbridos FoxESS H1/H3. Slave ID 247. Ativar Modbus TCP no FoxESS Manager (pode estar desativado em firmware >1.70)."
+        },
+        {
+          "id": "foxess_t",
+          "name": "T Series (String)",
+          "type": "foxess_tcp",
+          "tested": false,
+          "supports_battery": false,
+          "port": 502,
+          "slave_id": 247,
+          "registers": {
+            "grid_power": 31014,
+            "pv_power": "31002+31005"
+          },
+          "hint": "[TESTING] Inversores string FoxESS. Slave ID 247."
+        }
+      ]
+    },
+    {
+      "id": "solax",
+      "name": "Solax",
+      "icon": "☀️",
+      "protocol": "modbus",
+      "models": [
+        {
+          "id": "solax_x1_rtu",
+          "name": "X1 Hybrid/Mini (RS485)",
+          "type": "solax_rtu",
+          "tested": true,
+          "supports_battery": true,
+          "hint": "Solax monofásico via RS485 direto. RX:GPIO16, TX:GPIO17."
+        },
+        {
+          "id": "solax_x1_tcp",
+          "name": "X1 Hybrid/Mini (WiFi)",
+          "type": "solax_tcp",
+          "tested": true,
+          "supports_battery": true,
+          "port": 502,
+          "hint": "Solax monofásico via dongle WiFi. Use IP do inversor."
+        },
+        {
+          "id": "solax_x3_rtu",
+          "name": "X3 Hybrid/Pro (RS485)",
+          "type": "solax_rtu",
+          "tested": false,
+          "supports_battery": true,
+          "hint": "[TESTING] Solax trifásico via RS485. Verificar slave ID."
+        },
+        {
+          "id": "solax_x3_tcp",
+          "name": "X3 Hybrid/Pro (WiFi)",
+          "type": "solax_tcp",
+          "tested": false,
+          "supports_battery": true,
+          "port": 502,
+          "hint": "[TESTING] Solax trifásico via dongle WiFi."
+        },
+        {
+          "id": "solax_http_local",
+          "name": "Pocket WiFi V2 (HTTP/LAN) [Old]",
+          "type": "solax_http",
+          "protocol": "http",
+          "tested": false,
+          "supports_battery": true,
+          "requires_auth": true,
+          "default_username": "admin",
+          "hint": "Use apenas se o Modbus (Porta 502) falhar. Requer password do dongle."
+        }
+      ]
+    },
+    {
+      "id": "fronius",
+      "name": "Fronius",
+      "icon": "🇦🇹",
+      "protocol": "http",
+      "models": [
+        {
+          "id": "fronius_symo",
+          "name": "Symo / Primo",
+          "type": "fronius_http",
+          "tested": true,
+          "supports_battery": false,
+          "hint": "Fronius Solar API. Use IP do datamanager."
+        },
+        {
+          "id": "fronius_gen24",
+          "name": "GEN24 / Tauro",
+          "type": "fronius_http",
+          "tested": false,
+          "supports_battery": true,
+          "hint": "[TESTING] GEN24 híbrido. API v1 compatível."
+        }
+      ]
+    },
+    {
+      "id": "huawei",
+      "name": "Huawei",
+      "icon": "🇨🇳",
+      "protocol": "modbus_tcp",
+      "models": [
+        {
+          "id": "huawei_sun2000",
+          "name": "SUN2000 (L0/L1/M0/M1)",
+          "type": "huawei_tcp",
+          "tested": false,
+          "supports_battery": true,
+          "port": 502,
+          "registers": {
+            "grid_power": 37113,
+            "pv_power": 32080,
+            "battery_soc": 37760
+          },
+          "hint": "[TESTING] Huawei. Requer ligação ao AP do dongle ou SDongle."
+        }
+      ]
+    },
+    {
+      "id": "solaredge",
+      "name": "SolarEdge",
+      "icon": "🔶",
+      "protocol": "modbus_tcp",
+      "models": [
+        {
+          "id": "solaredge_se",
+          "name": "SE Series (SetApp)",
+          "type": "solaredge_tcp",
+          "tested": false,
+          "supports_battery": false,
+          "port": 1502,
+          "registers": {
+            "grid_power": 40206,
+            "pv_power": 40083
+          },
+          "hint": "[TESTING] SolarEdge SunSpec. Porta 1502 (SetApp/HD-Wave) ou 502 (modelos antigos com LCD). Ativar Modbus TCP. Apenas 1 conexão simultânea, timeout 2 min."
+        },
+        {
+          "id": "solaredge_storedge",
+          "name": "StorEdge (Híbrido)",
+          "type": "solaredge_tcp",
+          "tested": false,
+          "supports_battery": true,
+          "port": 1502,
+          "registers": {
+            "grid_power": 40206,
+            "pv_power": 40083,
+            "battery_soc": 62852
+          },
+          "hint": "[TESTING] StorEdge com bateria. Porta 1502 (SetApp) ou 502 (LCD). SunSpec + extensão."
+        }
+      ]
+    },
+    {
+      "id": "sma",
+      "name": "SMA",
+      "icon": "🇩🇪",
+      "protocol": "modbus_tcp",
+      "models": [
+        {
+          "id": "sma_sunnyboy",
+          "name": "Sunny Boy / Tripower",
+          "type": "sma_tcp",
+          "tested": false,
+          "supports_battery": false,
+          "port": 502,
+          "registers": {
+            "grid_power": 30865,
+            "pv_power": 30775
+          },
+          "hint": "[TESTING] SMA. Ativar Modbus TCP em Sunny Portal."
+        },
+        {
+          "id": "sma_storage",
+          "name": "Sunny Boy Storage",
+          "type": "sma_tcp",
+          "tested": false,
+          "supports_battery": true,
+          "port": 502,
+          "registers": {
+            "grid_power": 30865,
+            "pv_power": 30775,
+            "battery_soc": 30845
+          },
+          "hint": "[TESTING] SMA com bateria. Verificar registos."
+        }
+      ]
+    },
+    {
+      "id": "victron",
+      "name": "Victron",
+      "icon": "🔵",
+      "protocol": "modbus_tcp",
+      "models": [
+        {
+          "id": "victron_cerbo",
+          "name": "Cerbo GX / Venus",
+          "type": "modbus_generic",
+          "tested": false,
+          "supports_battery": true,
+          "port": 502,
+          "registers": {
+            "grid_power": 820,
+            "pv_power": 850,
+            "battery_soc": 843
+          },
+          "hint": "[TESTING] Victron GX. Modbus TCP deve estar ativado."
+        }
+      ]
+    },
+    {
+      "id": "sungrow",
+      "name": "Sungrow",
+      "icon": "🌞",
+      "protocol": "modbus_tcp",
+      "models": [
+        {
+          "id": "sungrow_sh",
+          "name": "SH Series (Híbrido)",
+          "type": "modbus_generic",
+          "tested": false,
+          "supports_battery": true,
+          "port": 502,
+          "registers": {
+            "grid_power": 13010,
+            "pv_power": 5017,
+            "battery_soc": 13023
+          },
+          "hint": "[TESTING] Sungrow híbrido. Verificar WiNet-S dongle."
+        },
+        {
+          "id": "sungrow_sg",
+          "name": "SG Series (String)",
+          "type": "modbus_generic",
+          "tested": false,
+          "supports_battery": false,
+          "port": 502,
+          "registers": {
+            "grid_power": 5009,
+            "pv_power": 5017
+          },
+          "hint": "[TESTING] Sungrow string."
+        }
+      ]
+    },
+    {
+      "id": "deye",
+      "name": "Deye / Sunsynk",
+      "icon": "🔆",
+      "protocol": "modbus_tcp",
+      "models": [
+        {
+          "id": "deye_sun",
+          "name": "SUN Series (Híbrido)",
+          "type": "modbus_generic",
+          "tested": false,
+          "supports_battery": true,
+          "port": 8899,
+          "registers": {
+            "grid_power": 169,
+            "pv_power": 186,
+            "battery_soc": 184
+          },
+          "hint": "[TESTING] Deye/Sunsynk. Porta 8899. Logger SN como ID."
+        }
+      ]
+    },
+    {
+      "id": "sofar",
+      "name": "Sofar / ZCS",
+      "icon": "💚",
+      "protocol": "modbus_tcp",
+      "models": [
+        {
+          "id": "sofar_hyd",
+          "name": "HYD Series (Híbrido)",
+          "type": "modbus_generic",
+          "tested": false,
+          "supports_battery": true,
+          "port": 8899,
+          "registers": {
+            "grid_power": 534,
+            "pv_power": 529,
+            "battery_soc": 552
+          },
+          "hint": "[TESTING] Sofar híbrido. LSW-3 logger, porta 8899."
+        }
+      ]
+    },
+    {
+      "id": "freeds",
+      "name": "FreeDS",
+      "icon": "⚡",
+      "protocol": "http",
+      "models": [
+        {
+          "id": "freeds_default",
+          "name": "FreeDS Device",
+          "type": "freeds_http",
+          "tested": true,
+          "supports_battery": false,
+          "requires_auth": true,
+          "default_username": "admin",
+          "hint": "Dispositivo FreeDS. HTTP JSON. Username por defeito: admin."
+        }
+      ]
+    },
+    {
+      "id": "freepocket",
+      "name": "FreePocket",
+      "icon": "📡",
+      "protocol": "http",
+      "models": [
+        {
+          "id": "freepocket_default",
+          "name": "FreePocket (Solax)",
+          "type": "freepocket_http",
+          "tested": false,
+          "supports_battery": true,
+          "requires_auth": true,
+          "default_username": "admin",
+          "default_password": "sentmenat",
+          "hint": "Pincho alternativo para Solax. User: admin, Pass: sentmenat. Endpoint /json."
+        }
+      ]
+    },
+    {
+      "id": "enphase",
+      "name": "Enphase Envoy",
+      "icon": "🌐",
+      "protocol": "http",
+      "models": [
+        {
+          "id": "enphase_envoy",
+          "name": "Envoy-S (pre-V7)",
+          "type": "enphase_http",
+          "tested": false,
+          "supports_battery": true,
+          "requires_auth": true,
+          "hint": "Enphase Envoy firmware < D8. Password gerada em: blahnana.com/passwordcalc.html"
+        },
+        {
+          "id": "enphase_envoy_v7",
+          "name": "Envoy IQ Gateway (V7+)",
+          "type": "enphase_v7_http",
+          "tested": false,
+          "supports_battery": true,
+          "requires_auth": true,
+          "hint": "Enphase V7+. Requer token JWT do portal Enphase. Colocar token no campo password."
+        }
+      ]
+    },
+    {
+      "id": "onofre",
+      "name": "Onofre HAN",
+      "icon": "🔗",
+      "protocol": "sse",
+      "models": [
+        {
+          "id": "onofre_han",
+          "name": "Onofre HAN Bridge",
+          "type": "onofre_sse",
+          "tested": true,
+          "supports_battery": false,
+          "hint": "OnofreHAN dispositivo para porta HAN do contador de rede."
+        }
+      ]
+    },
+    {
+      "id": "generic",
+      "name": "Genérico / Custom",
+      "icon": "⚙️",
+      "protocol": "modbus_tcp",
+      "models": [
+        {
+          "id": "modbus_custom",
+          "name": "Modbus TCP Custom",
+          "type": "modbus_generic",
+          "tested": true,
+          "supports_battery": false,
+          "custom_fields": true,
+          "hint": "Configure manualmente IP, porta, slave ID e registos."
+        }
+      ]
+    },
+    {
+      "id": "energy_meters",
+      "name": "Energy Meters",
+      "icon": "📊",
+      "protocol": "modbus_rtu",
+      "models": [
+        {
+          "id": "sdm120",
+          "name": "Eastron SDM120 / SDM230",
+          "type": "sdm_rtu",
+          "tested": true,
+          "supports_battery": false,
+          "hint": "Meter Modbus RS485. RX:GPIO16, TX:GPIO17, Baud:9600."
+        },
+        {
+          "id": "dds238",
+          "name": "Hiking DDS238-2",
+          "type": "sdm_rtu",
+          "tested": true,
+          "supports_battery": false,
+          "hint": "Meter DDS238 compatível SDM. RS485 9600bps."
+        },
+        {
+          "id": "sdm630",
+          "name": "Eastron SDM630 (Trifásico)",
+          "type": "sdm_rtu",
+          "tested": false,
+          "supports_battery": false,
+          "hint": "[TESTING] Meter trifásico. Mesmos registos."
+        }
+      ]
+    },
+    {
+      "id": "smart_meters",
+      "name": "📊 Contadores Inteligentes",
+      "icon": "🔌",
+      "protocol": "http",
+      "models": [
+        {
+          "id": "easyhan",
+          "name": "EasyHAN (EDP/E-REDES)",
+          "type": "easyhan_http",
+          "tested": true,
+          "supports_battery": false,
+          "hint": "Lê contadores inteligentes portugueses via porta HAN. Requer dispositivo EasyHAN (Tasmota)."
+        }
+      ]
+    },
+    {
+      "id": "mqtt",
+      "name": "MQTT Server",
+      "icon": "📡",
+      "protocol": "mqtt",
+      "models": [
+        {
+          "id": "mqtt_generic",
+          "name": "MQTT Generic",
+          "type": "mqtt_source",
+          "tested": true,
+          "supports_battery": true,
+          "custom_fields": true,
+          "hint": "Recebe valores via MQTT. Home Assistant, Node-RED, etc."
+        },
+        {
+          "id": "mqtt_ha",
+          "name": "Home Assistant MQTT",
+          "type": "mqtt_source",
+          "tested": true,
+          "supports_battery": true,
+          "custom_fields": true,
+          "hint": "Subscribe a sensores Home Assistant via MQTT."
+        }
+      ]
+    },
+    {
+      "id": "solis",
+      "name": "Solis (Ginlong)",
+      "icon": "🟩",
+      "protocol": "modbus",
+      "models": [
+        {
+          "id": "solis_rtu",
+          "name": "Solis RTU (RS485)",
+          "type": "solis_rtu",
+          "tested": false,
+          "supports_battery": true,
+          "hint": "Inversor Solis via RS485 Modbus RTU. RX:GPIO16, TX:GPIO17, Baud:9600. Compatível com séries S5, S6, RHI."
+        },
+        {
+          "id": "solis_tcp",
+          "name": "Solis TCP (WiFi/LAN)",
+          "type": "solis_tcp",
+          "tested": false,
+          "supports_battery": true,
+          "hint": "Inversor Solis via Modbus TCP. Requer dongle WiFi com Modbus TCP ou gateway RS485→Ethernet."
+        },
+        {
+          "id": "solis_hybrid",
+          "name": "Solis Hybrid S6-EH",
+          "type": "solis_rtu",
+          "tested": false,
+          "supports_battery": true,
+          "hint": "Solis série S6-EH híbrido via RS485. Lê PV, bateria, SOC e grid power."
+        }
+      ]
+    },
+    {
+      "id": "simulated",
+      "name": "Simulado",
+      "icon": "🛠️",
+      "protocol": "none",
+      "models": [
+        {
+          "id": "sim_debug",
+          "name": "Debug / Testing",
+          "type": "simulated",
+          "tested": true,
+          "supports_battery": false,
+          "hint": "Valores simulados para debug. Não requer hardware."
+        }
+      ]
+    },
+    {
+      "id": "sigenergy",
+      "name": "Sigenergy",
+      "icon": "⚡",
+      "protocol": "modbus_tcp",
+      "models": [
+        {
+          "id": "sigenergy_modbus_tcp",
+          "name": "Sigenergy (Modbus TCP)",
+          "type": "sigenergy_tcp",
+          "tested": true,
+          "supports_battery": true,
+          "port": 502,
+          "default_modbus_id": 247,
+          "registers": {
+            "grid_power": 30587,
+            "pv_power": 31035,
+            "battery_soc": 30601,
+            "battery_power": 30599
+          },
+          "hint": "Sistema Sigenergy via Modbus TCP (registos oficiais). Slave ID padrão: 247. Certifique-se que o Modbus TCP está ativado no inversor."
+        }
+      ]
+    },
+    {
+      "id": "solplanet",
+      "name": "Solplanet / AISWEI",
+      "icon": "🌍",
+      "protocol": "modbus_tcp",
+      "models": [
+        {
+          "id": "solplanet_ailogger",
+          "name": "Ai-logger (Todos Inversores)",
+          "type": "solplanet_tcp",
+          "tested": false,
+          "supports_battery": false,
+          "port": 9999,
+          "default_modbus_id": 239,
+          "registers": {
+            "grid_power": 36156,
+            "pv_power": "36100-36101"
+          },
+          "hint": "[TESTING] Ai-logger Solplanet. Lê potência total de todos os inversores + contador SDM630. Porta padrão: 9999. Slave ID: 239."
+        },
+        {
+          "id": "solplanet_single",
+          "name": "Inversor Individual (via Ai-logger)",
+          "type": "solplanet_tcp",
+          "tested": false,
+          "supports_battery": false,
+          "port": 9999,
+          "default_modbus_id": 3,
+          "registers": {
+            "grid_power": 36156,
+            "pv_power": "1370-1371"
+          },
+          "hint": "[TESTING] Inversor Solplanet individual via Ai-logger. Altere o Modbus ID para o endereço do seu inversor (3-32 para COM1)."
+        }
+      ]
+    }
+  ]
+}
