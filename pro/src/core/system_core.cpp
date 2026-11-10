@@ -1369,8 +1369,9 @@ void handleMQTTCommand(const char* command, const char* payload) {
                 // Persistir potência/duração globais do Boost (sobrevivem a reboot)
                 g_config.boost_duty_pct = (uint8_t)duty_pct;
                 g_config.boost_duration_min = (uint16_t)duration_min;
-                g_system_state.config_dirty = true;
-                g_system_state.config_dirty_time = millis();
+                // v2.0.1 fix: gravar JÁ — o save diferido (30s) perdia os valores
+                // se houvesse reboot/corte de energia antes disso.
+                ConfigManager::save(g_config);
                 LOGI("MQTT", "Boost ACTIVATED: %d min at %d%%", duration_min, duty_pct);
             }
         }
@@ -1381,8 +1382,8 @@ void handleMQTTCommand(const char* command, const char* payload) {
             g_system_state.boost_duration_min = val;
             // Persistir duração global do Boost (sobrevive a reboot)
             g_config.boost_duration_min = (uint16_t)val;
-            g_system_state.config_dirty = true;
-            g_system_state.config_dirty_time = millis();
+            // v2.0.1 fix: gravar JÁ (evita perda em reboot/corte antes do save diferido)
+            ConfigManager::save(g_config);
             // If boost is active, update end time and sync channels
             if (g_system_state.boost_active) {
                 g_system_state.boost_end_ms = millis() + (uint32_t)val * 60000;
@@ -1402,8 +1403,8 @@ void handleMQTTCommand(const char* command, const char* payload) {
             g_system_state.boost_duty = (val * 255) / 100;
             // Persistir potência global do Boost (sobrevive a reboot)
             g_config.boost_duty_pct = (uint8_t)val;
-            g_system_state.config_dirty = true;
-            g_system_state.config_dirty_time = millis();
+            // v2.0.1 fix: gravar JÁ (evita perda em reboot/corte antes do save diferido)
+            ConfigManager::save(g_config);
             // Sync to channels currently in BOOST mode
             for (uint8_t i = 0; i < 4; i++) {
                 if (g_config.pwm.channels[i].enabled && g_config.pwm.channels[i].mode == LoadMode::BOOST) {

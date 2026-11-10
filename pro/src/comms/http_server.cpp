@@ -876,8 +876,9 @@ void HTTPServer::begin(WiFiManager* wifi_mgr) {
             g_system_state.boost_active = false;
             g_system_state.boost_duty = 0;
             // v2.0 fix: persistir os modos restaurados (evita canais presos em BOOST no reboot)
-            g_system_state.config_dirty = true;
-            g_system_state.config_dirty_time = millis();
+            // v2.0.1 fix: gravar JÁ — o save diferido (30s) perdia as alterações
+            // se houvesse reboot/corte de energia antes disso.
+            ConfigManager::save(g_config);
             server_.send(200, "application/json", "{\"status\":\"ok\",\"message\":\"Boost cancelled\"}");
             return;
         }
@@ -899,8 +900,9 @@ void HTTPServer::begin(WiFiManager* wifi_mgr) {
         // Persistir potência/duração globais do Boost (sobrevivem a reboot)
         g_config.boost_duty_pct = (uint8_t)duty_pct;
         g_config.boost_duration_min = (uint16_t)duration_min;
-        g_system_state.config_dirty = true;
-        g_system_state.config_dirty_time = millis();
+        // v2.0.1 fix: gravar JÁ — o save diferido (30s) perdia os valores se
+        // houvesse reboot/corte de energia antes disso (voltava aos defaults).
+        ConfigManager::save(g_config);
         
         // SYNC: Mirror BOOST to Channel 1 (Channel 1 is the legacy/primary channel)
         if (g_config.pwm.channels[0].enabled) {

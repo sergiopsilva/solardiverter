@@ -1,5 +1,16 @@
 # Changelog — SolarDiverter
 
+## v2.0.0-pro — 10 November 2026 (build 13)
+
+### ⚡ FIX — Boost continuava a não memorizar com reboot/corte de energia rápido
+
+- **Sintoma (cliente, na build 12)**: mudar a potência/duração do Boost e reiniciar (ou corte de energia) pouco depois fazia os valores voltarem ao estado anterior (80%/60min na primeira utilização).
+- **Causa**: MQTT (`boost_power`, `boost_duration`, `boost` ativação) e HTTP `/api/boost` só marcavam a config como "dirty" — a gravação real acontecia **30 s depois** no loop principal. Qualquer reboot/corte de energia antes disso descartava as alterações.
+- **Correção**: esses caminhos agora chamam `ConfigManager::save()` **imediatamente** (o rate-limit interno de 2 s continua a proteger a flash). O save diferido de 30 s mantém-se para os restantes caminhos.
+- Testado no dispositivo: mudar valores via `/api/boost` + reboot imediato → valores mantêm-se após o boot.
+
+---
+
 ## v2.0.0-pro — 10 November 2026 (build 12)
 
 ### ⚡ FIX — potência do Boost voltava sempre a 80% após reboot
