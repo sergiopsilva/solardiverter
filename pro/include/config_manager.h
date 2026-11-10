@@ -52,6 +52,8 @@ public:
         src.use_32bit_registers = s["use_32bit_registers"] | true;
         src.swap_words = s["swap_words"] | false;
         src.soc_scale_10 = s["soc_scale_10"] | true;
+        src.use_solarman_v5 = s["use_solarman_v5"] | false;
+        src.logger_sn = s["logger_sn"] | (uint32_t)0;
     }
 
     // Helper: serialize EnergySourceConfig into a JsonObject
@@ -91,6 +93,8 @@ public:
         s["use_32bit_registers"] = src.use_32bit_registers;
         s["swap_words"] = src.swap_words;
         s["soc_scale_10"] = src.soc_scale_10;
+        s["use_solarman_v5"] = src.use_solarman_v5;
+        s["logger_sn"] = src.logger_sn;
     }
 
     /**
@@ -201,6 +205,7 @@ public:
         strlcpy(config.ntp_server, doc["ntp_server"] | "pool.ntp.org", sizeof(config.ntp_server));
         strlcpy(config.timezone, doc["timezone"] | "WET0WEST,M3.5.0/1,M10.5.0", sizeof(config.timezone));
         strlcpy(config.language, doc["language"] | "pt", sizeof(config.language));
+        strlcpy(config.ui_theme, doc["ui_theme"] | "dark", sizeof(config.ui_theme));
         
         // WiFi
         strlcpy(config.wifi.ssid, doc["wifi_ssid"] | "", sizeof(config.wifi.ssid));
@@ -309,6 +314,9 @@ public:
             strlcpy(config.sensors.extra5_id, sensors["extra5_id"] | "", sizeof(config.sensors.extra5_id));
             strlcpy(config.sensors.extra5_name, sensors["extra5_name"] | "", sizeof(config.sensors.extra5_name));
             strlcpy(config.sensors.env_name, sensors["env_name"] | "", sizeof(config.sensors.env_name));
+            uint8_t saved_pin = sensors["one_wire_pin"] | 2;
+            if (saved_pin != 2 && saved_pin != 18 && saved_pin != 19 && saved_pin != 23) saved_pin = 2;
+            config.sensors.one_wire_pin = saved_pin;
             config.sensors.triac_max_temp = sensors["triac_max_temp"] | 65.0f;
         }
 
@@ -336,6 +344,13 @@ public:
         if (doc["source_battery"].is<JsonObject>()) {
             loadSourceFromJson(doc["source_battery"].as<JsonObject>(), config.source_battery);
         }
+
+        // Load Meter (PRO)
+        config.load_meter_enabled = doc["load_meter_enabled"] | false;
+        strlcpy(config.load_meter_ip,       doc["load_meter_ip"]       | "", sizeof(config.load_meter_ip));
+        strlcpy(config.load_meter_username, doc["load_meter_username"] | "", sizeof(config.load_meter_username));
+        if (!doc["load_meter_password"].isNull())
+            strlcpy(config.load_meter_password, doc["load_meter_password"], sizeof(config.load_meter_password));
 
         // Auth
         config.auth.enabled = doc["auth_enabled"] | false;
@@ -366,6 +381,7 @@ public:
         config.min_temp_water = doc["min_temp_water"] | 45.0f;
         config.min_temp_hysteresis = doc["min_temp_hysteresis"] | 3.0f;
         config.min_temp_pwm = doc["min_temp_pwm"] | 255;
+        config.min_temp_override_all = doc["min_temp_override_all"] | true;
         
         // Temperature Band Control
         config.auto_temp_band_enabled = doc["auto_temp_band_enabled"] | false;
@@ -386,6 +402,8 @@ public:
         
         // System / Time
         config.display_timeout_s = doc["display_timeout_s"] | 180;
+        config.boost_duty_pct = doc["boost_duty_pct"] | 80;
+        config.boost_duration_min = doc["boost_duration_min"] | 60;
         strlcpy(config.ntp_server, doc["ntp_server"] | "pool.ntp.org", sizeof(config.ntp_server));
         strlcpy(config.timezone, doc["timezone"] | "WET0WEST,M3.5.0/1,M10.5.0", sizeof(config.timezone));
         
@@ -488,6 +506,7 @@ public:
         doc["ntp_server"] = config.ntp_server;
         doc["timezone"] = config.timezone;
         doc["language"] = config.language;
+        doc["ui_theme"] = config.ui_theme;
         
         // Schedules
         JsonArray sched = doc["schedules"].to<JsonArray>();
@@ -575,6 +594,8 @@ public:
         }
 
         doc["display_timeout_s"] = config.display_timeout_s;
+        doc["boost_duty_pct"] = config.boost_duty_pct;
+        doc["boost_duration_min"] = config.boost_duration_min;
         
         // Sensors
         JsonObject sensors = doc["sensors"].to<JsonObject>();
@@ -592,6 +613,7 @@ public:
         sensors["extra5_id"] = config.sensors.extra5_id;
         sensors["extra5_name"] = config.sensors.extra5_name;
         sensors["env_name"] = config.sensors.env_name;
+        sensors["one_wire_pin"] = config.sensors.one_wire_pin;
         sensors["triac_max_temp"] = config.sensors.triac_max_temp;
 
         doc["inversor_enabled"] = config.inversor.enabled;
@@ -613,6 +635,12 @@ public:
         doc["source_battery_enabled"] = config.source_battery_enabled;
         JsonObject source_battery = doc["source_battery"].to<JsonObject>();
         saveSourceToJson(source_battery, config.source_battery);
+
+        // Load Meter (PRO) — medidor externo em série com o diverter
+        doc["load_meter_enabled"]  = config.load_meter_enabled;
+        doc["load_meter_ip"]       = config.load_meter_ip;
+        doc["load_meter_username"] = config.load_meter_username;
+        doc["load_meter_password"] = config.load_meter_password;
 
         // MQTT main config (top-level)
         doc["mqtt_broker"] = config.mqtt.broker;
@@ -645,6 +673,7 @@ public:
         doc["min_temp_water"] = config.min_temp_water;
         doc["min_temp_hysteresis"] = config.min_temp_hysteresis;
         doc["min_temp_pwm"] = config.min_temp_pwm;
+        doc["min_temp_override_all"] = config.min_temp_override_all;
 
         // Temperature Band Control
         doc["auto_temp_band_enabled"] = config.auto_temp_band_enabled;

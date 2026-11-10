@@ -215,6 +215,7 @@ struct SensorConfig {
     char extra4_name[25] = "";   // (v1.3.0) Extra 4 sensor name
     char extra5_id[17] = "";     // (v1.3.0) Extra 5 sensor address
     char extra5_name[25] = "";   // (v1.3.0) Extra 5 sensor name
+    uint8_t one_wire_pin = 2;    // OneWire pin for DS18B20 sensors (2, 18, 19, 23)
     float triac_max_temp = 65.0f; // Max temp before safety cutoff
 };
 
@@ -253,6 +254,9 @@ struct EnergySourceConfig {
     bool use_32bit_registers = true; // Use 32-bit (2 regs) for power values (default for Sigenergy/GoodWe)
     bool swap_words = false; // Swap high/low words for 32-bit values (for Little Endian inverters)
     bool soc_scale_10 = true; // SOC value divided by 10 (Sigenergy=1000 for 100%), false for direct 0-100
+    // Solarman V5 (loggers WiFi Solarman/LSW — porta 8899, protocolo proprietário V5)
+    bool use_solarman_v5 = false;   // Encapsula pedidos Modbus RTU em frames V5 do logger
+    uint32_t logger_sn = 0;         // Nº de série do LOGGER Solarman (não do inversor)
     
     // Modbus RTU pins (for SDM120/DDS238 meters)
     int8_t rx_pin = 16;         // UART RX pin
@@ -269,6 +273,9 @@ struct EnergySourceConfig {
     char mqtt_topic_battery[64] = "";   // Topic for battery power (optional)
     char mqtt_topic_soc[64] = "";       // Topic for battery SOC (optional)
     
+    // GoodWe SEMS Portal Cloud (fonte goodwe_sems)
+    char sems_plant_id[32] = "";    // ID da central (powerStationId) no SEMS Portal
+
     // Battery sign inversion (for inverters with different conventions)
     bool invert_battery_sign = false;   // If true, battery_power is multiplied by -1
 
@@ -363,7 +370,12 @@ struct SystemConfig {
     char ntp_server[64] = "pool.ntp.org";
     char timezone[64] = "WET0WEST,M3.5.0/1,M10.5.0"; // Portugal
     char language[6] = "pt";               // UI language preference (pt,en,fr,es)
+    char ui_theme[8] = "dark";             // UI theme preference (dark,light)
     uint32_t display_timeout_s = 180;          // Segundos para desligar ecrã
+    
+    // Boost global (painel Boost / HA) — persistido para sobreviver a reboot
+    uint8_t  boost_duty_pct = 80;      // Potência do Boost (%) — default para UI e HA
+    uint16_t boost_duration_min = 60;  // Duração default do Boost (min) para UI e HA
     
     // Schedules (4 slots)
     ScheduleConfig schedules[4];
@@ -417,6 +429,7 @@ struct SystemConfig {
     float min_temp_water = 45.0f;             // Temperatura mínima de segurança (editável)
     float min_temp_hysteresis = 3.0f;         // Histerese para segurança (editável)
     uint8_t min_temp_pwm = 255;               // PWM a usar quando ativa (editável, default 100%)
+    bool min_temp_override_all = true;        // Min-temp sobrepõe-se à proteção de bateria e agendamentos (default ON)
 
     // Modo de prioridade de bateria
     // Quando ativo, só desvia energia que iria para a rede, preservando o carregamento da bateria
@@ -433,6 +446,16 @@ struct SystemConfig {
     
     // Tarifário elétrico (bi-horário/tri-horário)
     TariffConfig tariff;
+
+    // ── Load Meter (PRO) ──────────────────────────────────────────────────
+    // Medidor externo colocado em série com o diverter/resistência.
+    // Quando enabled, substitui a estimativa PWM por leitura real de potência.
+    // Suporta Shelly Plug/1PM Gen1 (/status → meters[]) e
+    //                 Shelly Plus/Pro (/rpc/Shelly.GetStatus → switch:0.apower).
+    bool load_meter_enabled = false;
+    char load_meter_ip[16]       = "";
+    char load_meter_username[32] = "";
+    char load_meter_password[64] = "";
 };
 
 #endif // CONFIG_H

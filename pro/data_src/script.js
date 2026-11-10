@@ -6,8 +6,9 @@ const MAX_SPIFFS_SIZE_BYTES = 1572864;    // 1.5MB max for SPIFFS
 const DEFAULT_MAX_PV_POWER = 4000;        // Default max PV power for gauges
 const DEFAULT_MAX_GRID_POWER = 4000;      // Default max grid power for gauges
 const DEFAULT_MAX_LOAD_POWER = 2000;      // Default max load power for gauges
-const STATUS_UPDATE_INTERVAL_MS = 500;    // Status polling interval (500ms for responsive UI)
+const STATUS_UPDATE_INTERVAL_MS = 2000;   // Status polling interval (2s — less load on ESP32 single-threaded server)
 const LOG_UPDATE_INTERVAL_MS = 5000;      // Log polling interval
+let statusIntervalId = null;              // Track setInterval ID so OTA can pause polling
 
 // ============================================================
 // INTERNATIONALIZATION (i18n)
@@ -127,7 +128,11 @@ let currentSelectedModel = null;
 let pendingProfileId = null;
 let isRestoringFromConfig = false;  // Flag to prevent modbus_id override during restore
 let lastModeChangeTime = 0; // Prevent UI flickering on mode change
-const AUTH_REQUIRED_TYPES = ['freeds_http', 'solax_http', 'sma_webconnect_http'];
+// Últimos valores sincronizados dos sliders do Boost — só sincronizar em mudança real
+// (senão o polling de /status pisa os valores que o utilizador arrastou)
+let lastSyncedBoostDuration = null;
+let lastSyncedBoostDuty = null;
+const AUTH_REQUIRED_TYPES = ['freeds_http', 'solax_http', 'sma_webconnect_http', 'goodwe_sems'];
 
 function loadInverterProfiles() {
     // Cache bust to ensure we get the latest profiles
@@ -348,6 +353,12 @@ function applyModelPresets(model, brand, isRestoring = false) {
         if (use32bitEl) use32bitEl.checked = model.use_32bit_registers;
     }
 
+    // Apply scale factor from profile (only on new selection)
+    if (model.scale_factor !== undefined && !isRestoring && !isRestoringFromConfig) {
+        const scaleEl = document.getElementById('scale_factor');
+        if (scaleEl) scaleEl.value = model.scale_factor;
+    }
+
     // Apply battery_power register from profile
     if (model.registers && model.registers.battery_power && !isRestoring && !isRestoringFromConfig) {
         const battPwrEl = document.getElementById('batt_power_reg');
@@ -425,6 +436,31 @@ function applyModelPresets(model, brand, isRestoring = false) {
             idGroup.style.display = 'none';
         }
     }
+
+    // GoodWe SEMS Cloud visibility (goodwe_sems type): usa ID da central em vez de IP
+    const semsGroup = document.getElementById('group-sems-plant');
+    if (semsGroup) {
+        const isSems = model && model.type === 'goodwe_sems';
+        semsGroup.style.display = isSems ? 'block' : 'none';
+        if (isSems) {
+            // Esconder campos irrelevantes para a nuvem
+            const ipGroup = document.getElementById('source_ip')?.closest('.form-group');
+            if (ipGroup) ipGroup.style.display = 'none';
+            portGroup.style.display = 'none';
+            idGroup.style.display = 'none';
+        }
+    }
+
+    // Solarman V5 (loggers Solarman/LSW-3, porta 8899 — Deye/Sunsynk, Sofar)
+    const solarmanGroup = document.getElementById('group-solarman-v5');
+    if (solarmanGroup) {
+        const isSolarman = model && model.transport === 'solarman_v5';
+        solarmanGroup.style.display = isSolarman ? 'block' : 'none';
+        const useV5El = document.getElementById('use_solarman_v5');
+        if (isSolarman && useV5El && !isRestoring && !isRestoringFromConfig) {
+            useV5El.checked = true;
+        }
+    }
 }
 
 function applyFieldVisibility(model) {
@@ -439,6 +475,8 @@ function applyFieldVisibility(model) {
     idGroup.style.display = 'block';
     advGroup.style.display = 'none';
     if (authGroup) authGroup.style.display = 'none';
+    const solarmanGroup = document.getElementById('group-solarman-v5');
+    if (solarmanGroup) solarmanGroup.style.display = 'none';
     hint.textContent = t('select_brand_model_hint');
 }
 
@@ -623,6 +661,9 @@ function updateStatus() {
             // Update AC battery status widget
             updateBatteryAcStatus(data);
 
+            // Update Load Meter status widget
+            updateLoadMeterStatus(data);
+
             const uptimeElement = document.getElementById('uptime');
             if (uptimeElement) {
                 const uptime_ms = data.uptime_ms || 0;
@@ -683,14 +724,14 @@ function updateStatus() {
                     const totalEl = document.getElementById('phase-total');
                     if (totalEl) {
                         totalEl.textContent = pTotal + ' W';
-                        totalEl.style.color = pTotal > 10 ? '#e53935' : pTotal < -10 ? '#43a047' : '#666';
+                        totalEl.style.color = pTotal > 10 ? 'var(--danger)' : pTotal < -10 ? 'var(--ok)' : 'var(--text-muted)';
                     }
                     document.getElementById('phase-margin').textContent = marginDisplay;
                     
                     // Colorir fases conforme importação/exportação
-                    document.getElementById('phase1-power').style.color = p1 > 10 ? '#e53935' : p1 < -10 ? '#43a047' : '#666';
-                    document.getElementById('phase2-power').style.color = p2 > 10 ? '#e53935' : p2 < -10 ? '#43a047' : '#666';
-                    document.getElementById('phase3-power').style.color = p3 > 10 ? '#e53935' : p3 < -10 ? '#43a047' : '#666';
+                    document.getElementById('phase1-power').style.color = p1 > 10 ? 'var(--danger)' : p1 < -10 ? 'var(--ok)' : 'var(--text-muted)';
+                    document.getElementById('phase2-power').style.color = p2 > 10 ? 'var(--danger)' : p2 < -10 ? 'var(--ok)' : 'var(--text-muted)';
+                    document.getElementById('phase3-power').style.color = p3 > 10 ? 'var(--danger)' : p3 < -10 ? 'var(--ok)' : 'var(--text-muted)';
                     
                     // Calcular desequilíbrio de fases (%) — usar média com sinal para evitar mistura abs/signed
                     const avg = (p1 + p2 + p3) / 3;
@@ -822,10 +863,10 @@ function updateStatus() {
                     
                     // Highlight box if active
                     if (isActive) {
-                        chBox.style.background = '#e8f5e9';
-                        chBox.style.borderLeft = '3px solid #28a745';
+                        chBox.style.background = 'var(--bx-ok)';
+                        chBox.style.borderLeft = '3px solid var(--ok)';
                     } else {
-                        chBox.style.background = '#f5f5f5';
+                        chBox.style.background = 'var(--bx-neutral)';
                         chBox.style.borderLeft = 'none';
                     }
                 });
@@ -1050,7 +1091,7 @@ function updateStatus() {
             const tariffHeatingEl = document.getElementById('tariff-heating');
             if (tariffHeatingEl) {
                 tariffHeatingEl.textContent = data.tariff_heating ? 'Sim' : 'Não';
-                tariffHeatingEl.style.color = data.tariff_heating ? '#e53935' : '#666';
+                tariffHeatingEl.style.color = data.tariff_heating ? 'var(--danger)' : 'var(--text-muted)';
             }
             const boostStatusEl = document.getElementById('boost-status');
             if (boostStatusEl) {
@@ -1065,7 +1106,10 @@ function updateStatus() {
                 }
             }
             // Sync boost sliders with server state (keeps web UI and HA in sync)
-            if (data.boost_duration_min !== undefined) {
+            // Só atualizar quando o valor do dispositivo mudou de facto — caso contrário
+            // o polling pisa os valores que o utilizador arrastou sem carregar em Activar.
+            if (data.boost_duration_min !== undefined && data.boost_duration_min !== lastSyncedBoostDuration) {
+                lastSyncedBoostDuration = data.boost_duration_min;
                 const durSlider = document.getElementById('boost-duration');
                 const durVal = document.getElementById('boost-duration-val');
                 if (durSlider && document.activeElement !== durSlider) {
@@ -1076,7 +1120,8 @@ function updateStatus() {
                     }
                 }
             }
-            if (data.boost_duty_pct !== undefined) {
+            if (data.boost_duty_pct !== undefined && data.boost_duty_pct !== lastSyncedBoostDuty) {
+                lastSyncedBoostDuty = data.boost_duty_pct;
                 const dutySlider = document.getElementById('boost-duty');
                 const dutyVal = document.getElementById('boost-duty-val');
                 if (dutySlider && document.activeElement !== dutySlider) {
@@ -1300,14 +1345,19 @@ function updateEnergyFlow(data) {
     if (data.channels && Array.isArray(data.channels)) {
         totalChannelPower = data.channels.reduce((sum, ch) => sum + (ch.power_w || 0), 0);
     }
-    const totalPowerW = Math.round(totalChannelPower);
+    // Se medidor de carga real activo e válido, usa leitura real
+    const usingRealMeter = !!(data.load_meter_enabled && data.load_power_from_meter);
+    const totalPowerW = usingRealMeter ? Math.round(data.load_power || 0) : Math.round(totalChannelPower);
     const pwmPercent = data.pwm_duty !== undefined ? Math.round((data.pwm_duty / 255) * 100) : 0;
     
     if (valPwm) valPwm.textContent = totalPowerW + ' W';
     if (gaugeDivVal) gaugeDivVal.textContent = pwmPercent + '% · ' + totalPowerW + ' W';
     updateGauge('gauge-diverter', pwmPercent);
+    // Badge "real" no box do diverter
+    const meterBadge = document.getElementById('diverter-meter-badge');
+    if (meterBadge) meterBadge.style.display = usingRealMeter ? '' : 'none';
     if (lineDiverter) {
-        setFlowClass(lineDiverter, totalPowerW > 0 ? 'flow-green-vertical' : 'flow-inactive');
+        setFlowClass(lineDiverter, totalPowerW > 0 ? 'flow-green' : 'flow-inactive');
     }
 
     // Temperature in diverter box (triac)
@@ -1561,6 +1611,7 @@ function populateSourceFormFields(source) {
     };
 
     setValue('source_ip', source.ip || '');
+    setValue('sems_plant_id', source.sems_plant_id || '');
     setValue('source_port', source.port);
     setValue('modbus_id', source.modbus_id);
     setValue('grid_reg', source.grid_reg);
@@ -1594,6 +1645,11 @@ function populateSourceFormFields(source) {
     const socScale10El = document.getElementById('soc_scale_10');
     if (socScale10El) socScale10El.checked = source.soc_scale_10 !== false; // default true
 
+    // Solarman V5 (logger WiFi, porta 8899)
+    const useV5El = document.getElementById('use_solarman_v5');
+    if (useV5El) useV5El.checked = source.use_solarman_v5 || false;
+    setValue('logger_sn', source.logger_sn || '');
+
     const typeField = document.getElementById('source_type');
     if (typeField && source.type) {
         typeField.value = source.type;
@@ -1617,6 +1673,10 @@ function loadConfig() {
             return response.json();
         })
         .then(data => {
+            // Aplicar tema guardado no firmware (preferência do dispositivo)
+            if (data.ui_theme === 'light' || data.ui_theme === 'dark') {
+                applyTheme(data.ui_theme);
+            }
             // Fill normal inputs
             for (const key in data) {
                 const inputs = document.getElementsByName(key);
@@ -1727,6 +1787,9 @@ function loadConfig() {
 
             // Restore AC-coupled battery (PRO)
             populateBatteryAcForm(data);
+
+            // Restore Load Meter (PRO)
+            populateLoadMeterForm(data);
             
             // Auth config
             const authEnabled = document.getElementById('auth_enabled');
@@ -1761,6 +1824,10 @@ function loadConfig() {
                 window.pendingSensorConfig = data.sensors;
                 // Try to set values now (if dropdowns already populated)
                 restoreSensorSelections(data.sensors);
+                const oneWirePinEl = document.getElementById('onewire-pin');
+                if (oneWirePinEl && data.sensors.one_wire_pin !== undefined) {
+                    oneWirePinEl.value = String(data.sensors.one_wire_pin);
+                }
             }
 
             // Restore min temp safety settings (AFTER sensor restore so checkbox disabled state is correct)
@@ -2143,7 +2210,7 @@ function applyChannelTempSensorLock(channelDiv) {
             if (!hint) {
                 hint = document.createElement('p');
                 hint.className = 'ch-temp-lock-hint';
-                hint.style.cssText = 'font-size:0.82em; color:#c0392b; margin:4px 0 0 0; font-style:italic;';
+                hint.style.cssText = 'font-size:0.82em; color:var(--danger); margin:4px 0 0 0; font-style:italic;';
                 card.appendChild(hint);
             }
             hint.textContent = hintText;
@@ -2223,7 +2290,7 @@ function savePWMChannels() {
     
     fetch('/config', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-SolarDiverter': '1' },
         body: JSON.stringify(payload)
     })
     .then(res => res.json())
@@ -2712,20 +2779,64 @@ function buildPvSourcePayload(slot) {
 
 // --- AC Battery source helpers ---
 
+// Presets por tipo (registos verificados em ViperRNMC/marstek_venus_modbus;
+// Anker SOLIX conforme ffunes/Omnibattery — apenas referência de registos)
+const BATTERY_AC_PRESETS = {
+    marstek_venus_v3: {
+        hint: 'Venus E v3: porta Ethernet integrada, ligação direta ao router. SOC 34002 (÷10) · Potência 30001 (int16).',
+        soc: 34002, pwr: 30001, scale: 'div10', width: '16', fc4: false, swap: false, invert: false
+    },
+    marstek_venus_v2: {
+        hint: 'Venus E v1/v2: requer conversor RS485→TCP (ex: Elfin-EW11). SOC 32104 (×1) · Potência 32102 (int32).',
+        soc: 32104, pwr: 32102, scale: 'x1', width: '32', fc4: false, swap: false, invert: false
+    },
+    marstek_venus_a: {
+        hint: 'Venus A: Ethernet nativa ou conversor RS485→TCP. SOC 34002 (÷10) · Potência 30001 (int16).',
+        soc: 34002, pwr: 30001, scale: 'div10', width: '16', fc4: false, swap: false, invert: false
+    },
+    marstek_venus_d: {
+        hint: 'Venus D: Ethernet nativa ou conversor RS485→TCP. SOC 34002 (÷10) · Potência 30001 (int16).',
+        soc: 34002, pwr: 30001, scale: 'div10', width: '16', fc4: false, swap: false, invert: false
+    },
+    anker_solix: {
+        hint: 'Anker SOLIX: ative "Third-Party Control" e Modbus TCP na app Anker. Só 1 cliente Modbus de cada vez. SOC 10014 (×1, FC4) · Potência 10008 (int32, FC4, sinal invertido).',
+        soc: 10014, pwr: 10008, scale: 'x1', width: '32', fc4: true, swap: false, invert: true
+    },
+    zendure_http: {
+        hint: 'Zendure SolarFlow: API HTTP local na rede WiFi (GET /properties/report). Mantenha o HEMS desativado na app Zendure. SOC electricLevel · potência packInput−outputPack (+ = carga).',
+        port: 80, http: true
+    }
+};
+
 function onBatteryAcTypeChange() {
     const type = document.getElementById('battery_ac_type')?.value || '';
+    const preset = BATTERY_AC_PRESETS[type];
+    if (!preset) return;
     const hint = document.getElementById('battery_ac_type_hint');
-    const socReg  = document.getElementById('battery_ac_soc_reg');
-    const pwrReg  = document.getElementById('battery_ac_power_reg');
-    if (type === 'marstek_venus_v2') {
-        if (hint) hint.textContent = 'Venus E v1/v2: requer conversor RS485→TCP (ex: Elfin-EW11).';
-        if (socReg) socReg.value = 34002;
-        if (pwrReg) pwrReg.value = 30001;
-    } else {
-        if (hint) hint.textContent = 'Venus E v3: porta Ethernet integrada, ligação direta ao router.';
-        if (socReg) socReg.value = 32104;
-        if (pwrReg) pwrReg.value = 32102;
+    if (hint) hint.textContent = preset.hint;
+    // Porta por omissão do preset (Zendure HTTP = 80, Modbus = 502)
+    if (preset.port) {
+        const portEl = document.getElementById('battery_ac_port');
+        if (portEl) portEl.value = preset.port;
     }
+    // Campos Modbus visíveis apenas para baterias Modbus TCP
+    const modbusFields = document.getElementById('battery-ac-modbus-fields');
+    if (modbusFields) modbusFields.style.display = preset.http ? 'none' : '';
+    if (preset.http) return;
+    const socReg = document.getElementById('battery_ac_soc_reg');
+    if (socReg) socReg.value = preset.soc;
+    const pwrReg = document.getElementById('battery_ac_power_reg');
+    if (pwrReg) pwrReg.value = preset.pwr;
+    const scale = document.getElementById('battery_ac_soc_scale');
+    if (scale) scale.value = preset.scale;
+    const width = document.getElementById('battery_ac_power_width');
+    if (width) width.value = preset.width;
+    const fc4 = document.getElementById('battery_ac_use_input');
+    if (fc4) fc4.checked = preset.fc4;
+    const swap = document.getElementById('battery_ac_swap_words');
+    if (swap) swap.checked = preset.swap;
+    const inv = document.getElementById('battery_ac_invert_sign');
+    if (inv) inv.checked = preset.invert;
 }
 
 function toggleBatteryAcFields() {
@@ -2747,8 +2858,14 @@ function buildBatteryAcPayload() {
         source_battery: {
             type, ip, port,
             modbus_id: slave_id,
+            profile_id: 'ac_battery_v2',
             soc_reg,
-            batt_power_reg: pwr_reg
+            batt_power_reg: pwr_reg,
+            soc_scale_10: document.getElementById('battery_ac_soc_scale')?.value !== 'x1',
+            use_32bit_registers: document.getElementById('battery_ac_power_width')?.value === '32',
+            use_input_registers: document.getElementById('battery_ac_use_input')?.checked || false,
+            swap_words: document.getElementById('battery_ac_swap_words')?.checked || false,
+            invert_battery_sign: document.getElementById('battery_ac_invert_sign')?.checked || false
         }
     };
 }
@@ -2760,6 +2877,9 @@ function populateBatteryAcForm(data) {
     if (!b) return;
     const typeEl = document.getElementById('battery_ac_type');
     if (typeEl && b.type) typeEl.value = b.type;
+    // Visibilidade dos campos Modbus conforme o tipo (HTTP esconde-os)
+    const modbusFields = document.getElementById('battery-ac-modbus-fields');
+    if (modbusFields) modbusFields.style.display = (b.type === 'zendure_http') ? 'none' : '';
     const ipEl = document.getElementById('battery_ac_ip');
     if (ipEl && b.ip) ipEl.value = b.ip;
     const portEl = document.getElementById('battery_ac_port');
@@ -2770,6 +2890,17 @@ function populateBatteryAcForm(data) {
     if (socRegEl && b.soc_reg) socRegEl.value = b.soc_reg;
     const pwrRegEl = document.getElementById('battery_ac_power_reg');
     if (pwrRegEl && b.batt_power_reg) pwrRegEl.value = b.batt_power_reg;
+    // Campos avançados (ausentes em configs antigas → comportamento legado)
+    const scaleEl = document.getElementById('battery_ac_soc_scale');
+    if (scaleEl) scaleEl.value = (b.soc_scale_10 === false) ? 'x1' : 'div10';
+    const widthEl = document.getElementById('battery_ac_power_width');
+    if (widthEl) widthEl.value = (b.use_32bit_registers === true) ? '32' : '16';
+    const fc4El = document.getElementById('battery_ac_use_input');
+    if (fc4El) fc4El.checked = !!b.use_input_registers;
+    const swapEl = document.getElementById('battery_ac_swap_words');
+    if (swapEl) swapEl.checked = !!b.swap_words;
+    const invEl = document.getElementById('battery_ac_invert_sign');
+    if (invEl) invEl.checked = !!b.invert_battery_sign;
 }
 
 function updateBatteryAcStatus(data) {
@@ -2785,9 +2916,38 @@ function updateBatteryAcStatus(data) {
     if (pwrEl) pwrEl.textContent = batt.power_w != null ? Math.round(batt.power_w) : '--';
     if (connEl) {
         connEl.textContent = batt.error ? '⚠️ Sem ligação' : '✅ Online';
-        connEl.style.color = batt.error ? '#c62828' : '#2e7d32';
+        connEl.style.color = batt.error ? 'var(--danger)' : 'var(--ok)';
     }
 }
+
+// ── Load Meter (PRO) ────────────────────────────────────────────────────────
+function populateLoadMeterForm(data) {
+    const chk = document.getElementById('load_meter_enabled');
+    if (chk) {
+        chk.checked = !!data.load_meter_enabled;
+        const fields = document.getElementById('load-meter-fields');
+        if (fields) fields.style.display = chk.checked ? '' : 'none';
+    }
+    const ipEl = document.getElementById('load_meter_ip');
+    if (ipEl && data.load_meter_ip) ipEl.value = data.load_meter_ip;
+    const userEl = document.getElementById('load_meter_username');
+    if (userEl && data.load_meter_username) userEl.value = data.load_meter_username;
+    const pwEl = document.getElementById('load_meter_password');
+    if (pwEl && data.load_meter_password) pwEl.value = data.load_meter_password;
+}
+
+function updateLoadMeterStatus(data) {
+    const liveDiv = document.getElementById('load-meter-live');
+    if (!liveDiv) return;
+    if (data.load_meter_enabled && data.load_power_from_meter) {
+        liveDiv.style.display = '';
+        const pwEl = document.getElementById('load-meter-power');
+        if (pwEl && data.load_power != null) pwEl.textContent = Math.round(data.load_power);
+    } else {
+        liveDiv.style.display = 'none';
+    }
+}
+// ────────────────────────────────────────────────────────────────────────────
 
 function addOptionAndSelect(elementId, value) {
     const sel = document.getElementById(elementId);
@@ -2871,6 +3031,11 @@ function saveConfig(formDataObject, restartAfterSave = false, showPopup = false)
             use_32bit_registers: document.getElementById('use_32bit_registers')?.checked !== false,
             swap_words: document.getElementById('swap_words')?.checked || false,
             soc_scale_10: document.getElementById('soc_scale_10')?.checked !== false,
+            // Solarman V5 (logger WiFi, porta 8899)
+            use_solarman_v5: document.getElementById('use_solarman_v5')?.checked || false,
+            logger_sn: parseInt(document.getElementById('logger_sn')?.value) || 0,
+            // GoodWe SEMS Cloud
+            sems_plant_id: formDataObject.sems_plant_id || '',
             // Phase / load registers
             phase_count: parseInt(formDataObject.phase_count) || 1,
             load_reg: parseInt(formDataObject.load_reg) || 0,
@@ -2910,6 +3075,7 @@ function saveConfig(formDataObject, restartAfterSave = false, showPopup = false)
         delete formDataObject.scale_factor;
         delete formDataObject.source_username;
         delete formDataObject.source_password;
+        delete formDataObject.sems_plant_id;
         delete formDataObject.phase_count;
         delete formDataObject.load_reg;
     }
@@ -2997,6 +3163,7 @@ function saveConfig(formDataObject, restartAfterSave = false, showPopup = false)
     const s_triac = document.getElementById('sensor-triac')?.value;
     const s_env = document.getElementById('sensor-env')?.value;
     const s_extra = document.getElementById('sensor-extra')?.value;
+    const s_onewire_pin = document.getElementById('onewire-pin')?.value;
     const s_extra_name = document.getElementById('sensor-extra-name')?.value;
     const s_extra2 = document.getElementById('sensor-extra2')?.value;
     const s_extra2_name = document.getElementById('sensor-extra2-name')?.value;
@@ -3019,8 +3186,14 @@ function saveConfig(formDataObject, restartAfterSave = false, showPopup = false)
                             (s_extra3 && s_extra3.length > 0) ||
                             (s_extra4 && s_extra4.length > 0) ||
                             (s_extra5 && s_extra5.length > 0);
+    // Always send one_wire_pin and triac_max_temp so pin selection is always persisted
+    formDataObject.sensors = {
+        one_wire_pin: parseInt(s_onewire_pin) || 2,
+        triac_max_temp: parseFloat(s_max_t) || 65.0
+    };
+    // Only add sensor IDs when at least one is configured (guard against overwriting with empty values)
     if (hasSensorConfig) {
-        formDataObject.sensors = {
+        Object.assign(formDataObject.sensors, {
             water_id: s_water || "",
             triac_id: s_triac || "",
             env_id: s_env || "",
@@ -3034,9 +3207,8 @@ function saveConfig(formDataObject, restartAfterSave = false, showPopup = false)
             extra4_id: s_extra4 || "",
             extra4_name: s_extra4_name || "",
             extra5_id: s_extra5 || "",
-            extra5_name: s_extra5_name || "",
-            triac_max_temp: parseFloat(s_max_t) || 65.0
-        };
+            extra5_name: s_extra5_name || ""
+        });
     }
 
     // Bundle min_temp safety settings (Temperature tab)
@@ -3054,11 +3226,16 @@ function saveConfig(formDataObject, restartAfterSave = false, showPopup = false)
 
     fetch('/config', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-SolarDiverter': '1' },
         body: JSON.stringify(formDataObject)
     })
     .then(response => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        if (!response.ok) {
+            // v2.0: propagar mensagem de erro do servidor (ex: validação de password)
+            return response.json().then(d => {
+                throw new Error(d.message || ('HTTP ' + response.status));
+            }).catch(e => { throw e; });
+        }
         return response.json();
     })
     .then(data => {
@@ -3079,7 +3256,7 @@ function saveConfig(formDataObject, restartAfterSave = false, showPopup = false)
             // Apenas mostrar popup se showPopup=true (botões Save Settings)
             if (showPopup) {
                 if (confirm('Configuração guardada!\n\nDeseja reiniciar o dispositivo para aplicar as alterações?')) {
-                    fetch('/restart', { method: 'POST' })
+                    fetch('/restart', { method: 'POST', headers: { 'X-SolarDiverter': '1' } })
                         .then(() => alert('A reiniciar...'))
                         .catch(() => alert('A reiniciar...'));
                 }
@@ -3164,7 +3341,7 @@ function importConfig(input) {
             parsed = JSON.parse(e.target.result);
         } catch(ex) {
             resultEl.textContent = '❌ Ficheiro inválido: não é JSON válido.';
-            resultEl.style.background = '#ffebee';
+            resultEl.style.background = 'var(--danger-bg)';
             resultEl.style.display = '';
             return;
         }
@@ -3176,24 +3353,24 @@ function importConfig(input) {
 
         fetch('/config/import', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-SolarDiverter': '1' },
             body: JSON.stringify(parsed)
         })
         .then(res => res.json())
         .then(data => {
             if (data.status === 'ok') {
                 resultEl.textContent = '✅ Configuração importada. A reiniciar...';
-                resultEl.style.background = '#e8f5e9';
+                resultEl.style.background = 'var(--bx-ok)';
             } else {
                 resultEl.textContent = '❌ Erro: ' + (data.message || 'Falha desconhecida');
-                resultEl.style.background = '#ffebee';
+                resultEl.style.background = 'var(--danger-bg)';
             }
             resultEl.style.display = '';
             input.value = '';
         })
         .catch(err => {
             resultEl.textContent = '❌ Erro de comunicação: ' + err;
-            resultEl.style.background = '#ffebee';
+            resultEl.style.background = 'var(--danger-bg)';
             resultEl.style.display = '';
             input.value = '';
         });
@@ -3219,7 +3396,7 @@ function initOTAHandlers() {
             if (file) {
                 const sizeMB = (file.size / 1024 / 1024).toFixed(2);
                 infoEl.textContent = `${file.name} (${sizeMB} MB)`;
-                infoEl.style.color = '#28a745';
+                infoEl.style.color = 'var(--ok)';
                 uploadBtn.disabled = false;
             } else {
                 infoEl.textContent = t('no_file_selected') || 'Nenhum ficheiro selecionado';
@@ -3238,7 +3415,7 @@ function initOTAHandlers() {
             if (file) {
                 const sizeMB = (file.size / 1024 / 1024).toFixed(2);
                 infoEl.textContent = `${file.name} (${sizeMB} MB)`;
-                infoEl.style.color = '#28a745';
+                infoEl.style.color = 'var(--ok)';
                 uploadBtn.disabled = false;
             } else {
                 infoEl.textContent = t('no_file_selected') || 'Nenhum ficheiro selecionado';
@@ -3247,6 +3424,98 @@ function initOTAHandlers() {
             }
         });
     }
+}
+
+// ============================================================
+// MD5 (v2.0) — checksum de integridade para OTA (verificado no firmware)
+// Implementação compacta (Joseph Myers / referência RFC 1321)
+// ============================================================
+function md5cmn(q, a, b, x, s, t) { return md5add(md5rol(md5add(md5add(a, q), md5add(x, t)), s), b); }
+function md5ff(a, b, c, d, x, s, t) { return md5cmn((b & c) | ((~b) & d), a, b, x, s, t); }
+function md5gg(a, b, c, d, x, s, t) { return md5cmn((b & d) | (c & (~d)), a, b, x, s, t); }
+function md5hh(a, b, c, d, x, s, t) { return md5cmn(b ^ c ^ d, a, b, x, s, t); }
+function md5ii(a, b, c, d, x, s, t) { return md5cmn(c ^ (b | (~d)), a, b, x, s, t); }
+function md5cycle(x, k) {
+    let a = x[0], b = x[1], c = x[2], d = x[3];
+    a = md5ff(a, b, c, d, k[0], 7, -680876936); d = md5ff(d, a, b, c, k[1], 12, -389564586);
+    c = md5ff(c, d, a, b, k[2], 17, 606105819); b = md5ff(b, c, d, a, k[3], 22, -1044525330);
+    a = md5ff(a, b, c, d, k[4], 7, -176418897); d = md5ff(d, a, b, c, k[5], 12, 1200080426);
+    c = md5ff(c, d, a, b, k[6], 17, -1473231341); b = md5ff(b, c, d, a, k[7], 22, -45705983);
+    a = md5ff(a, b, c, d, k[8], 7, 1770035416); d = md5ff(d, a, b, c, k[9], 12, -1958414417);
+    c = md5ff(c, d, a, b, k[10], 17, -42063); b = md5ff(b, c, d, a, k[11], 22, -1990404162);
+    a = md5ff(a, b, c, d, k[12], 7, 1804603682); d = md5ff(d, a, b, c, k[13], 12, -40341101);
+    c = md5ff(c, d, a, b, k[14], 17, -1502002290); b = md5ff(b, c, d, a, k[15], 22, 1236535329);
+    a = md5gg(a, b, c, d, k[1], 5, -165796510); d = md5gg(d, a, b, c, k[6], 9, -1069501632);
+    c = md5gg(c, d, a, b, k[11], 14, 643717713); b = md5gg(b, c, d, a, k[0], 20, -373897302);
+    a = md5gg(a, b, c, d, k[5], 5, -701558691); d = md5gg(d, a, b, c, k[10], 9, 38016083);
+    c = md5gg(c, d, a, b, k[15], 14, -660478335); b = md5gg(b, c, d, a, k[4], 20, -405537848);
+    a = md5gg(a, b, c, d, k[9], 5, 568446438); d = md5gg(d, a, b, c, k[14], 9, -1019803690);
+    c = md5gg(c, d, a, b, k[3], 14, -187363961); b = md5gg(b, c, d, a, k[8], 20, 1163531501);
+    a = md5gg(a, b, c, d, k[13], 5, -1444681467); d = md5gg(d, a, b, c, k[2], 9, -51403784);
+    c = md5gg(c, d, a, b, k[7], 14, 1735328473); b = md5gg(b, c, d, a, k[12], 20, -1926607734);
+    a = md5hh(a, b, c, d, k[5], 4, -378558); d = md5hh(d, a, b, c, k[8], 11, -2022574463);
+    c = md5hh(c, d, a, b, k[11], 16, 1839030562); b = md5hh(b, c, d, a, k[14], 23, -35309556);
+    a = md5hh(a, b, c, d, k[1], 4, -1530992060); d = md5hh(d, a, b, c, k[4], 11, 1272893353);
+    c = md5hh(c, d, a, b, k[7], 16, -155497632); b = md5hh(b, c, d, a, k[10], 23, -1094730640);
+    a = md5hh(a, b, c, d, k[13], 4, 681279174); d = md5hh(d, a, b, c, k[0], 11, -358537222);
+    c = md5hh(c, d, a, b, k[3], 16, -722521979); b = md5hh(b, c, d, a, k[6], 23, 76029189);
+    a = md5hh(a, b, c, d, k[9], 4, -640364487); d = md5hh(d, a, b, c, k[12], 11, -421815835);
+    c = md5hh(c, d, a, b, k[15], 16, 530742520); b = md5hh(b, c, d, a, k[2], 23, -995338651);
+    a = md5ii(a, b, c, d, k[0], 6, -198630844); d = md5ii(d, a, b, c, k[7], 10, 1126891415);
+    c = md5ii(c, d, a, b, k[14], 15, -1416354905); b = md5ii(b, c, d, a, k[5], 21, -57434055);
+    a = md5ii(a, b, c, d, k[12], 6, 1700485571); d = md5ii(d, a, b, c, k[3], 10, -1894986606);
+    c = md5ii(c, d, a, b, k[10], 15, -1051523); b = md5ii(b, c, d, a, k[1], 21, -2054922799);
+    a = md5ii(a, b, c, d, k[8], 6, 1873313359); d = md5ii(d, a, b, c, k[15], 10, -30611744);
+    c = md5ii(c, d, a, b, k[6], 15, -1560198380); b = md5ii(b, c, d, a, k[13], 21, 1309151649);
+    a = md5ii(a, b, c, d, k[4], 6, -145523070); d = md5ii(d, a, b, c, k[11], 10, -1120210379);
+    c = md5ii(c, d, a, b, k[2], 15, 718787259); b = md5ii(b, c, d, a, k[9], 21, -343485551);
+    x[0] = md5add(a, x[0]); x[1] = md5add(b, x[1]); x[2] = md5add(c, x[2]); x[3] = md5add(d, x[3]);
+}
+function md5blk(s) {
+    const blk = new Array(16);
+    for (let i = 0; i < 16; i++) blk[i] = 0;
+    for (let i = 0; i < 64; i += 4) {
+        blk[i >> 2] = s.charCodeAt(i) + (s.charCodeAt(i + 1) << 8) + (s.charCodeAt(i + 2) << 16) + (s.charCodeAt(i + 3) << 24);
+    }
+    return blk;
+}
+function md5str(s) {
+    const n = s.length;
+    const state = [1732584193, -271733879, -1732584194, 271733878];
+    let i;
+    for (i = 64; i <= n; i += 64) md5cycle(state, md5blk(s.substring(i - 64, i)));
+    s = s.substring(i - 64);
+    const tail = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    for (i = 0; i < s.length; i++) tail[i >> 2] |= s.charCodeAt(i) << ((i % 4) << 3);
+    tail[i >> 2] |= 0x80 << ((i % 4) << 3);
+    if (i > 55) { md5cycle(state, tail); for (i = 0; i < 16; i++) tail[i] = 0; }
+    tail[14] = n * 8;
+    md5cycle(state, tail);
+    return state;
+}
+function md5hex(arr) {
+    const hc = '0123456789abcdef';
+    let s = '';
+    for (let i = 0; i < arr.length; i++) {
+        for (let j = 0; j < 4; j++) {
+            s += hc.charAt((arr[i] >> (j * 8 + 4)) & 0xF) + hc.charAt((arr[i] >> (j * 8)) & 0xF);
+        }
+    }
+    return s;
+}
+function md5add(a, b) { return (a + b) & 0xFFFFFFFF; }
+function md5rol(num, cnt) { return (num << cnt) | (num >>> (32 - cnt)); }
+function md5(s) { return md5hex(md5str(s)); }
+
+function computeFileMD5(file) {
+    return new Promise(function (resolve, reject) {
+        try {
+            const reader = new FileReader();
+            reader.onload = function () { try { resolve(md5(reader.result)); } catch (e) { reject(e); } };
+            reader.onerror = function (e) { reject(e); };
+            reader.readAsBinaryString(file);
+        } catch (e) { reject(e); }
+    });
 }
 
 function uploadOTA(type) {
@@ -3286,12 +3555,29 @@ function uploadOTA(type) {
     firmwareUploadBtn.disabled = true;
     spiffsUploadBtn.disabled = true;
     
+    // Pause status polling during OTA so single-threaded WebServer isn't flooded
+    if (statusIntervalId) { clearInterval(statusIntervalId); statusIntervalId = null; }
+    
     // Show progress
     progressDiv.style.display = 'block';
     progressFill.style.width = '0%';
     progressFill.textContent = '0%';
     
-    showOTAStatus(`Enviando ${typeName}...`, 'info');
+    showOTAStatus(`A calcular checksum...`, 'info');
+
+    // v2.0: calcular MD5 de integridade e enviar com header de segurança
+    computeFileMD5(file).then(function (md5) {
+        showOTAStatus(`Enviando ${typeName}...`, 'info');
+        performOTA(type, file, md5, isFirmware, progressFillId, firmwareUploadBtn, spiffsUploadBtn, typeName);
+    }).catch(function () {
+        showOTAStatus(`Enviando ${typeName} (sem checksum)...`, 'info');
+        performOTA(type, file, null, isFirmware, progressFillId, firmwareUploadBtn, spiffsUploadBtn, typeName);
+    });
+}
+
+function performOTA(type, file, md5, isFirmware, progressFillId, firmwareUploadBtn, spiffsUploadBtn, typeName) {
+    const endpoint = isFirmware ? '/update' : '/update-spiffs';
+    const progressFill = document.getElementById(progressFillId);
     
     // Create FormData
     const formData = new FormData();
@@ -3314,6 +3600,8 @@ function uploadOTA(type) {
         if (xhr.status === 200) {
             progressFill.style.width = '100%';
             progressFill.textContent = '100%';
+            // Resume polling (device will restart, but let reconnect logic handle it)
+            if (!statusIntervalId) statusIntervalId = setInterval(updateStatus, STATUS_UPDATE_INTERVAL_MS);
             showOTAStatus(`✅ ${typeName} atualizado com sucesso!\n\nDispositivo a reiniciar... Aguarde 30 segundos.`, 'success');
             
             // Reload page after 30 seconds
@@ -3334,6 +3622,7 @@ function uploadOTA(type) {
                 errorMsg += ' (HTTP ' + xhr.status + ')';
             }
             showOTAStatus('❌ ' + errorMsg, 'error');
+            if (!statusIntervalId) statusIntervalId = setInterval(updateStatus, STATUS_UPDATE_INTERVAL_MS);
             firmwareUploadBtn.disabled = false;
             spiffsUploadBtn.disabled = false;
         }
@@ -3342,6 +3631,7 @@ function uploadOTA(type) {
     // Error handler
     xhr.addEventListener('error', function() {
         showOTAStatus(`❌ Erro de conexão ao enviar ${typeName}`, 'error');
+        if (!statusIntervalId) statusIntervalId = setInterval(updateStatus, STATUS_UPDATE_INTERVAL_MS);
         firmwareUploadBtn.disabled = false;
         spiffsUploadBtn.disabled = false;
     });
@@ -3349,12 +3639,15 @@ function uploadOTA(type) {
     // Abort handler
     xhr.addEventListener('abort', function() {
         showOTAStatus(`⚠️ Upload de ${typeName} cancelado`, 'error');
+        if (!statusIntervalId) statusIntervalId = setInterval(updateStatus, STATUS_UPDATE_INTERVAL_MS);
         firmwareUploadBtn.disabled = false;
         spiffsUploadBtn.disabled = false;
     });
     
-    // Send request
+    // Send request (v2.0: header de segurança + MD5 de integridade)
     xhr.open('POST', endpoint);
+    xhr.setRequestHeader('X-SolarDiverter', '1');
+    if (md5) xhr.setRequestHeader('X-MD5', md5);
     xhr.send(formData);
 }
 
@@ -3367,17 +3660,17 @@ function showOTAStatus(message, type) {
     
     // Style based on type
     if (type === 'success') {
-        statusEl.style.background = '#d4edda';
-        statusEl.style.color = '#155724';
-        statusEl.style.border = '1px solid #c3e6cb';
+        statusEl.style.background = 'var(--ok-bg)';
+        statusEl.style.color = 'var(--ok)';
+        statusEl.style.border = '1px solid var(--bx-ok-border)';
     } else if (type === 'error') {
-        statusEl.style.background = '#f8d7da';
-        statusEl.style.color = '#721c24';
-        statusEl.style.border = '1px solid #f5c6cb';
+        statusEl.style.background = 'var(--bx-danger)';
+        statusEl.style.color = 'var(--danger)';
+        statusEl.style.border = '1px solid var(--bx-danger-border)';
     } else { // info
-        statusEl.style.background = '#d1ecf1';
-        statusEl.style.color = '#0c5460';
-        statusEl.style.border = '1px solid #bee5eb';
+        statusEl.style.background = 'var(--info-bg)';
+        statusEl.style.color = 'var(--info)';
+        statusEl.style.border = '1px solid var(--bx-info-border)';
     }
 }
 
@@ -3403,6 +3696,7 @@ function saveSystemConfig() {
     } else {
         data.min_temp_pwm = 100;
     }
+    data.min_temp_override_all = document.getElementById('min_temp_override_all')?.checked ?? true;
     // Detecção de termostato saturado
     data.thermostat_detect_enabled = document.getElementById('thermostat_detect_enabled')?.checked || false;
     data.thermostat_pwm_min_pct = parseFloat(getVal('thermostat_pwm_min_pct')) || 50.0;
@@ -3413,12 +3707,17 @@ function saveSystemConfig() {
     data.timezone = getVal('timezone');
     data.display_timeout_s = parseInt(getVal('display_timeout')) || 0;
     data.language = getVal('language');
+    data.ui_theme = getVal('ui_theme');
     
-    // Auth config
+    // Auth config (v2.0: validação client-side da password)
     data.auth_enabled = document.getElementById('auth_enabled')?.checked || false;
     data.auth_username = getVal('auth_username') || 'admin';
     const authPass = getVal('auth_password');
     if (authPass && authPass.length > 0) {
+        if (authPass.length < 8) {
+            alert('A password de autenticação deve ter pelo menos 8 caracteres.');
+            return;
+        }
         data.auth_password = authPass;
     }
 
@@ -3452,6 +3751,7 @@ function saveMinTempConfig() {
     data.min_temp_hysteresis = parseFloat(getVal('min_temp_hysteresis')) || 3.0;
     let pwmVal = parseInt(getVal('min_temp_pwm'));
     data.min_temp_pwm = !isNaN(pwmVal) ? pwmVal : 100;
+    data.min_temp_override_all = document.getElementById('min_temp_override_all')?.checked ?? true;
     
     saveConfig(data, false, true); // showPopup=true para confirmar
 }
@@ -3686,7 +3986,7 @@ function saveNetworkTab() {
 
 function rebootDevice() {
     if (confirm('Deseja reiniciar o dispositivo?')) {
-        fetch('/restart', { method: 'POST' })
+        fetch('/restart', { method: 'POST', headers: { 'X-SolarDiverter': '1' } })
             .then(() => alert('A reiniciar...'))
             .catch(() => alert('A reiniciar...'));
     }
@@ -4038,6 +4338,7 @@ function uploadFirmware() {
     });
     
     xhr.open('POST', '/update');
+    xhr.setRequestHeader('X-SolarDiverter', '1');
     xhr.send(formData);
 }
 
@@ -4137,6 +4438,7 @@ function uploadSPIFFS() {
     });
     
     xhr.open('POST', '/update-spiffs');
+    xhr.setRequestHeader('X-SolarDiverter', '1');
     xhr.send(formData);
 }
 
@@ -4261,7 +4563,7 @@ async function scanModbusSlaves() {
     try {
         const response = await fetch('/api/modbus_scanner/slaves', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-SolarDiverter': '1' },
             body: JSON.stringify({
                 ip: ip,
                 port: port,
@@ -4328,7 +4630,7 @@ async function scanModbusRegisters() {
     try {
         const response = await fetch('/api/modbus_scanner/registers', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-SolarDiverter': '1' },
             body: JSON.stringify({
                 ip: ip,
                 port: port,
@@ -4366,7 +4668,7 @@ async function scanModbusRegisters() {
 
 async function cancelModbusScan() {
     try {
-        const resp = await fetch('/api/modbus_scanner/cancel', { method: 'POST' });
+        const resp = await fetch('/api/modbus_scanner/cancel', { method: 'POST', headers: { 'X-SolarDiverter': '1' } });
         console.log('[Scanner] Cancel sent');
         showScannerProgress('A cancelar...');
         // Polling will detect CANCELLED state and clean up
@@ -4413,7 +4715,7 @@ function displaySlaveResults(data) {
     }
     
     let html = '<table style="width: 100%; border-collapse: collapse;">';
-    html += '<tr style="background: #f0f0f0;"><th style="padding: 5px; text-align: left;">Slave ID</th><th style="padding: 5px; text-align: right;">Tempo Resposta</th></tr>';
+    html += '<tr style="background: var(--bx-neutral-2);"><th style="padding: 5px; text-align: left;">Slave ID</th><th style="padding: 5px; text-align: right;">Tempo Resposta</th></tr>';
     
     activeSlaves.forEach(slave => {
         html += '<tr>';
@@ -4447,14 +4749,14 @@ function displayRegisterResults(data) {
     
     let html = '<table style="width: 100%; border-collapse: collapse; font-size: 0.9em;">';
     if (is32) {
-        html += '<tr style="background: #f0f0f0;"><th style="padding: 5px; text-align: left;">Addr</th><th style="padding: 5px;">Tipo</th><th style="padding: 5px;">Raw 16</th><th style="padding: 5px;">Int16</th><th style="padding: 5px;">Raw 32</th><th style="padding: 5px;">Int32</th><th style="padding: 5px;">Float32</th><th style="padding: 5px;">Role</th></tr>';
+        html += '<tr style="background: var(--bx-neutral-2);"><th style="padding: 5px; text-align: left;">Addr</th><th style="padding: 5px;">Tipo</th><th style="padding: 5px;">Raw 16</th><th style="padding: 5px;">Int16</th><th style="padding: 5px;">Raw 32</th><th style="padding: 5px;">Int32</th><th style="padding: 5px;">Float32</th><th style="padding: 5px;">Role</th></tr>';
     } else {
-        html += '<tr style="background: #f0f0f0;"><th style="padding: 5px; text-align: left;">Addr</th><th style="padding: 5px;">Tipo</th><th style="padding: 5px;">Raw</th><th style="padding: 5px;">UInt16</th><th style="padding: 5px;">Int16</th><th style="padding: 5px;">Role</th></tr>';
+        html += '<tr style="background: var(--bx-neutral-2);"><th style="padding: 5px; text-align: left;">Addr</th><th style="padding: 5px;">Tipo</th><th style="padding: 5px;">Raw</th><th style="padding: 5px;">UInt16</th><th style="padding: 5px;">Int16</th><th style="padding: 5px;">Role</th></tr>';
     }
     
     registers.forEach(reg => {
         if (!reg.valid) return;
-        const roleColor = reg.suggested_role && reg.suggested_role !== 'UNKNOWN' ? '#2e7d32' : '#999';
+        const roleColor = reg.suggested_role && reg.suggested_role !== 'UNKNOWN' ? 'var(--ok)' : 'var(--text-faint)';
         const rawHex16 = reg.raw_value !== undefined ? '0x' + reg.raw_value.toString(16).toUpperCase().padStart(4, '0') : '-';
         html += '<tr style="border-bottom: 1px solid #eee;">';
         html += '<td style="padding: 5px;"><strong>' + reg.address + '</strong></td>';
@@ -4501,7 +4803,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initOTAHandlers(); // Initialize OTA upload handlers
 
     // Set intervals
-    setInterval(updateStatus, STATUS_UPDATE_INTERVAL_MS); // Use constant (1s)
+    statusIntervalId = setInterval(updateStatus, STATUS_UPDATE_INTERVAL_MS); // store ID so OTA can pause polling
     // Log polling only when logs tab is visible
     setInterval(() => {
         const logTab = document.getElementById('log-content');
@@ -4607,6 +4909,18 @@ document.addEventListener('DOMContentLoaded', () => {
         saveConfig(payload, true, true);
     });
     document.getElementById('source_battery_enabled')?.addEventListener('change', toggleBatteryAcFields);
+
+    // Load Meter form handler (PRO)
+    document.getElementById('load-meter-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const payload = {
+            load_meter_enabled:  document.getElementById('load_meter_enabled')?.checked || false,
+            load_meter_ip:       document.getElementById('load_meter_ip')?.value.trim() || '',
+            load_meter_username: document.getElementById('load_meter_username')?.value.trim() || '',
+            load_meter_password: document.getElementById('load_meter_password')?.value || '',
+        };
+        saveConfig(payload, false, true);
+    });
 
 
     // WiFi form handler
@@ -4816,16 +5130,16 @@ function updateProGating(proEnabled) {
     const activateForm = document.getElementById('pro-activate-form');
     if (statusBox && statusText) {
         if (proEnabled) {
-            statusBox.style.background = '#e8f5e9';
-            statusBox.style.border = '2px solid #4caf50';
+            statusBox.style.background = 'var(--bx-ok)';
+            statusBox.style.border = '2px solid var(--ok)';
             statusText.innerHTML = '✅ <strong>PRO ATIVADO</strong> — Todas as funcionalidades desbloqueadas.';
-            statusText.style.color = '#2e7d32';
+            statusText.style.color = 'var(--ok)';
             if (activateForm) activateForm.style.display = 'none';
         } else {
-            statusBox.style.background = '#fff3e0';
-            statusBox.style.border = '2px solid #ff9800';
+            statusBox.style.background = 'var(--bx-amber)';
+            statusBox.style.border = '2px solid var(--bx-amber-border)';
             statusText.innerHTML = '🔒 <strong>PRO NÃO ATIVADO</strong> — Funcionalidades limitadas. Apenas 1 agendamento e sensores básicos disponíveis.';
-            statusText.style.color = '#e65100';
+            statusText.style.color = 'var(--amber-text)';
             if (activateForm) activateForm.style.display = '';
         }
     }
@@ -4861,7 +5175,7 @@ function updateProGating(proEnabled) {
                     const lockIcon = lockOverlay.querySelector('.lock-icon');
                     if (lockIcon) lockIcon.style.cssText = 'font-size:3em; opacity:0.3;';
                     const lockTitle = lockOverlay.querySelector('.lock-title');
-                    if (lockTitle) lockTitle.style.cssText = 'font-size:1.1em; font-weight:bold; color:#e65100;';
+                    if (lockTitle) lockTitle.style.cssText = 'font-size:1.1em; font-weight:bold; color:var(--amber-text);';
                     const lockText = lockOverlay.querySelector('.lock-text');
                     if (lockText) lockText.style.cssText = 'font-size:0.9em; color:#666; max-width:80%;';
                     
@@ -4911,8 +5225,8 @@ function activatePro() {
     if (!keyInput || !keyInput.value.trim()) {
         if (resultDiv) {
             resultDiv.style.display = '';
-            resultDiv.style.background = '#ffebee';
-            resultDiv.style.color = '#c62828';
+            resultDiv.style.background = 'var(--danger-bg)';
+            resultDiv.style.color = 'var(--danger)';
             resultDiv.textContent = 'Introduza a chave de ativação.';
         }
         return;
@@ -4921,7 +5235,7 @@ function activatePro() {
     const key = keyInput.value.trim();
     fetch('/activate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-SolarDiverter': '1' },
         body: JSON.stringify({ key: key })
     })
     .then(res => res.json())
@@ -4929,14 +5243,14 @@ function activatePro() {
         if (resultDiv) {
             resultDiv.style.display = '';
             if (data.status === 'ok') {
-                resultDiv.style.background = '#e8f5e9';
-                resultDiv.style.color = '#2e7d32';
+                resultDiv.style.background = 'var(--bx-ok)';
+                resultDiv.style.color = 'var(--ok)';
                 resultDiv.textContent = '✅ ' + (data.message || 'PRO ativado com sucesso!');
                 _lastProState = null; // Force UI refresh
                 updateStatus(); // Refresh all
             } else {
-                resultDiv.style.background = '#ffebee';
-                resultDiv.style.color = '#c62828';
+                resultDiv.style.background = 'var(--danger-bg)';
+                resultDiv.style.color = 'var(--danger)';
                 resultDiv.textContent = '❌ ' + (data.message || 'Chave inválida.');
             }
         }
@@ -4944,8 +5258,8 @@ function activatePro() {
     .catch(err => {
         if (resultDiv) {
             resultDiv.style.display = '';
-            resultDiv.style.background = '#ffebee';
-            resultDiv.style.color = '#c62828';
+            resultDiv.style.background = 'var(--danger-bg)';
+            resultDiv.style.color = 'var(--danger)';
             resultDiv.textContent = '❌ Erro de comunicação: ' + err.message;
         }
     });
@@ -4970,12 +5284,28 @@ function toggleBoostPanel() {
     if (panel) panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
 }
 
+// Persistir potência/duração globais do Boost quando o utilizador altera os
+// sliders — sem isto o valor só era guardado ao ativar o Boost e voltava ao
+// default (80%) no reboot.
+function saveBoostDefaults() {
+    const durEl = document.getElementById('boost-duration');
+    const dutyEl = document.getElementById('boost-duty');
+    const body = {};
+    if (durEl) body.boost_duration_min = parseInt(durEl.value) || 0;
+    if (dutyEl) body.boost_duty_pct = parseInt(dutyEl.value) || 0;
+    fetch('/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-SolarDiverter': '1' },
+        body: JSON.stringify(body)
+    }).catch(() => { /* silencioso — o valor é persistido pelo firmware */ });
+}
+
 function sendBoost() {
     const dur = parseInt(document.getElementById('boost-duration')?.value) || 120;
     const duty = parseInt(document.getElementById('boost-duty')?.value) || 100;
     fetch('/api/boost', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-SolarDiverter': '1' },
         body: JSON.stringify({ duration_min: dur, duty_pct: duty })
     }).then(r => r.json()).then(d => {
         const inlineStatus = document.getElementById('boost-inline-status');
@@ -4989,7 +5319,7 @@ function sendBoost() {
 function cancelBoost() {
     fetch('/api/boost', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-SolarDiverter': '1' },
         body: JSON.stringify({ duration_min: 0 })
     }).then(r => r.json()).then(d => {
         const inlineStatus = document.getElementById('boost-inline-status');
@@ -5004,6 +5334,58 @@ function cancelBoost() {
 // ENERGY HISTORY CHARTS
 // ============================================================
 let energyChartTimer = null;
+
+// --- Tema escuro/claro ---
+function themeChartColor(name, fallback) {
+    try {
+        const v = getComputedStyle(document.documentElement).getPropertyValue('--' + name).trim();
+        return v || fallback;
+    } catch (e) { return fallback; }
+}
+
+function applyTheme(theme) {
+    const isLight = (theme === 'light');
+    document.documentElement.setAttribute('data-theme', isLight ? 'light' : 'dark');
+    const btn = document.getElementById('theme-toggle');
+    if (btn) btn.textContent = isLight ? '🌙' : '☀️';
+    const sel = document.getElementById('ui_theme');
+    if (sel) sel.value = isLight ? 'light' : 'dark';
+    try { localStorage.setItem('sd-theme', isLight ? 'light' : 'dark'); } catch (e) {}
+    // Redesenhar gráficos com as cores do novo tema
+    if (typeof fetchEnergyHistory === 'function') fetchEnergyHistory();
+}
+
+// Guarda o tema no firmware (config.json) para aplicar em qualquer navegador/dispositivo
+function persistTheme(theme) {
+    try {
+        fetch('/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-SolarDiverter': '1' },
+            body: JSON.stringify({ ui_theme: theme })
+        }).catch(() => {});
+    } catch (e) {}
+}
+
+function toggleTheme() {
+    const cur = document.documentElement.getAttribute('data-theme');
+    const next = (cur === 'light') ? 'dark' : 'light';
+    applyTheme(next);
+    persistTheme(next);
+}
+
+// Chamado pelo selector de tema na aba Sistema
+function onThemeChange(value) {
+    const theme = (value === 'light') ? 'light' : 'dark';
+    applyTheme(theme);
+    persistTheme(theme);
+}
+
+(function initTheme() {
+    let saved = 'dark';
+    try { saved = localStorage.getItem('sd-theme') || 'dark'; } catch (e) {}
+    applyTheme(saved);
+})();
+
 function fetchEnergyHistory() {
     fetch('/api/energy_history')
         .then(r => r.json())
@@ -5024,7 +5406,7 @@ function fetchEnergyHistory() {
                             : h + 'h';
                     });
                 }
-                drawBarChart('chart-hourly', hourly, 'Wh', '#ff9800', hourlyLabels);
+                drawBarChart('chart-hourly', hourly, 'Wh', '#c9a86b', hourlyLabels);
             } else {
                 document.getElementById('chart-hourly').style.display = 'none';
                 document.getElementById('chart-hourly-empty').style.display = '';
@@ -5032,7 +5414,7 @@ function fetchEnergyHistory() {
             if (daily.length) {
                 document.getElementById('chart-daily').style.display = '';
                 document.getElementById('chart-daily-empty').style.display = 'none';
-                drawBarChart('chart-daily', daily, 'Wh', '#4CAF50', data.daily_dates || []);
+                drawBarChart('chart-daily', daily, 'Wh', '#5fc98f', data.daily_dates || []);
             } else {
                 document.getElementById('chart-daily').style.display = 'none';
                 document.getElementById('chart-daily-empty').style.display = '';
@@ -5040,7 +5422,7 @@ function fetchEnergyHistory() {
             // SOC line chart
             if (data.soc && data.soc.length) {
                 document.getElementById('soc-chart-section').style.display = '';
-                drawLineChart('chart-soc', data.soc, '%', '#2196F3', 0, 100);
+                drawLineChart('chart-soc', data.soc, '%', '#3fb3d1', 0, 100);
             } else {
                 document.getElementById('soc-chart-section').style.display = 'none';
             }
@@ -5051,11 +5433,11 @@ function fetchEnergyHistory() {
             if (hasPowerData) {
                 document.getElementById('power-chart-section').style.display = '';
                 const powerSeries = [
-                    { values: data.pv_power   || [], color: '#e6a817', label: 'PV' },
-                    { values: data.grid_power  || [], color: '#2563eb', label: t('flow_grid') }
+                    { values: data.pv_power   || [], color: '#d3b46b', label: 'PV' },
+                    { values: data.grid_power  || [], color: '#3fb3d1', label: t('flow_grid') }
                 ];
                 // Per-channel series (only for enabled channels) — v1.3.0
-                const chColors = ['#9333ea', '#0ea5e9', '#f97316', '#14b8a6'];
+                const chColors = ['#8f86c9', '#5ba8cf', '#cf9f7f', '#5fc9a8'];
                 if (Array.isArray(data.channels_meta)) {
                     data.channels_meta.forEach(meta => {
                         const arr = data['ch' + meta.index + '_power'];
@@ -5071,7 +5453,7 @@ function fetchEnergyHistory() {
                     });
                 }
                 if (data.temp_water_history && data.temp_water_history.length) {
-                    powerSeries.push({ values: data.temp_water_history, color: '#16a34a', label: t('chart_water_temp'), yAxis: 'right' });
+                    powerSeries.push({ values: data.temp_water_history, color: '#5fc98f', label: t('chart_water_temp'), yAxis: 'right' });
                 }
                 drawMultiLineChart('chart-power', powerSeries, 15, data.power_ts || null);
             } else {
@@ -5097,18 +5479,18 @@ function drawBarChart(canvasId, values, unit, color, labels) {
     const niceMax = Math.ceil(max / mag) * mag;
     const barW = Math.max(2, (W - PAD_L - 4) / values.length - 1);
     // Horizontal grid lines at 0%, 50%, 100%
-    ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = '#333';
+    ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = themeChartColor('chart-text-strong', '#cbd5e1');
     [0, 0.5, 1].forEach(pct => {
         const y = PAD_T + plotH - pct * plotH;
         const lbl = pct === 0 ? '0' : pct === 1 ? (niceMax >= 1000 ? (niceMax/1000).toFixed(1)+'k' : niceMax.toFixed(0)) + unit
                                                  : (niceMax/2 >= 1000 ? (niceMax/2000).toFixed(1)+'k' : (niceMax/2).toFixed(0)) + unit;
         ctx.fillText(lbl, PAD_L - 4, y + (pct === 0 ? -2 : 4));
-        ctx.strokeStyle = pct === 0 ? '#999' : '#ddd'; ctx.lineWidth = 1;
+        ctx.strokeStyle = pct === 0 ? themeChartColor('chart-grid-strong', '#3b4d6e') : themeChartColor('chart-grid', '#22304c'); ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(PAD_L, y); ctx.lineTo(W, y); ctx.stroke();
     });
     // Bars + X labels
     const labelStep = hasLabels ? Math.max(1, Math.ceil(values.length / 10)) : 0;
-    ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#333';
+    ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = themeChartColor('chart-text', '#94a3b8');
     for (let i = 0; i < values.length; i++) {
         const bH = (values[i] / niceMax) * plotH;
         const x = PAD_L + i * (barW + 1);
@@ -5116,7 +5498,7 @@ function drawBarChart(canvasId, values, unit, color, labels) {
         ctx.fillRect(x, PAD_T + plotH - bH, barW, bH);
         // X axis date label (every labelStep bars)
         if (hasLabels && i % labelStep === 0) {
-            ctx.fillStyle = '#333';
+            ctx.fillStyle = themeChartColor('chart-text', '#94a3b8');
             ctx.fillText(labels[i], x + barW / 2, H - 4);
         }
     }
@@ -5148,14 +5530,14 @@ function drawLineChart(canvasId, values, unit, color, yMin, yMax) {
     const gridStep = Math.ceil((hi - lo) / 4 / 10) * 10 || 25;
     for (let v = lo; v <= hi; v += gridStep) {
         const y = toY(v);
-        ctx.strokeStyle = v === 0 ? '#888' : '#ccc';
+        ctx.strokeStyle = v === 0 ? themeChartColor('chart-grid-strong', '#3b4d6e') : themeChartColor('chart-grid', '#22304c');
         ctx.beginPath(); ctx.moveTo(PAD_L, y); ctx.lineTo(W - PAD_R, y); ctx.stroke();
-        ctx.fillStyle = '#222';
+        ctx.fillStyle = themeChartColor('chart-text-strong', '#cbd5e1');
         ctx.fillText(v + unit, PAD_L - 3, y + 4);
     }
 
     // X axis label (hour markers)
-    ctx.fillStyle = '#444'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = themeChartColor('chart-text', '#94a3b8'); ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
     const step = Math.ceil(values.length / 6);
     for (let i = 0; i < values.length; i += step) {
         const ago = Math.round((values.length - 1 - i) * 0.5);
@@ -5248,7 +5630,7 @@ function drawMultiLineChart(canvasId, series, intervalMin, startTs) {
 
     // Vertical grid lines every 3h
     const xGridStep = Math.max(1, Math.round(180 / intervalMin));
-    ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.strokeStyle = '#ddd';
+    ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.strokeStyle = themeChartColor('chart-grid', '#22304c');
     for (let i = xGridStep; i < maxLen; i += xGridStep) {
         const x = toX(i);
         ctx.beginPath(); ctx.moveTo(x, PAD_T); ctx.lineTo(x, PAD_T + plotH); ctx.stroke();
@@ -5260,10 +5642,10 @@ function drawMultiLineChart(canvasId, series, intervalMin, startTs) {
     for (let v = L.lo; v <= L.hi; v += L.step) {
         const y = toYL(v);
         const isZero = v === 0;
-        ctx.strokeStyle = isZero ? '#888' : '#c8c8c8';
+        ctx.strokeStyle = isZero ? themeChartColor('chart-grid-strong', '#3b4d6e') : themeChartColor('chart-grid', '#22304c');
         ctx.lineWidth = isZero ? 1.5 : 1;
         ctx.beginPath(); ctx.moveTo(PAD_L, y); ctx.lineTo(W - PAD_R, y); ctx.stroke();
-        ctx.fillStyle = '#444';
+        ctx.fillStyle = themeChartColor('chart-text-strong', '#cbd5e1');
         const lbl = Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + 'kW' : v + 'W';
         ctx.fillText(lbl, PAD_L - 3, y + 3);
     }
@@ -5278,7 +5660,7 @@ function drawMultiLineChart(canvasId, series, intervalMin, startTs) {
     }
 
     // X axis labels
-    ctx.fillStyle = '#555'; ctx.font = '9px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = themeChartColor('chart-text', '#94a3b8'); ctx.font = '9px sans-serif'; ctx.textAlign = 'center';
     const xLabelStep = Math.max(1, Math.ceil(maxLen / 8));
     for (let i = 0; i < maxLen; i += xLabelStep) {
         let lbl;

@@ -1,4 +1,272 @@
-﻿# Changelog — SolarDiverter
+# Changelog — SolarDiverter
+
+## v2.0.0-pro — 10 November 2026 (build 12)
+
+### ⚡ FIX — potência do Boost voltava sempre a 80% após reboot
+
+- **Sintoma**: a potência do Boost definida pelo utilizador (slider do painel Boost na UI ou entidade `boost_power` no HA) era ignorada após um reboot — o valor voltava sempre ao default de **80%**.
+- **Causa**: `boost_duty_pct` vivia só em RAM (`system_state.h`, default fixo 80) e **nunca era restaurado do config no boot**; os caminhos que o alteravam (MQTT `boost_power`, `/api/boost`, sliders da UI) não o persistiam.
+- **Correção**:
+  - Novos campos globais persistidos no `config.json`: `boost_duty_pct` (default 80) e `boost_duration_min` (default 60) — carregados no boot para o estado global.
+  - Persistência (config_dirty → save) quando o valor muda: MQTT `boost_power`, `boost_duration`, `boost` (ativação), HTTP `/api/boost` e POST `/config` (novos campos aceites).
+  - UI: os sliders do painel Boost agora gravam o valor ao mudar (`onchange` → POST `/config`), sem precisar de ativar o Boost.
+- Configs antigas mantêm-se — os defaults aplicam-se na primeira leitura.
+
+---
+
+## v2.0.0-pro — 9 November 2026 (build 11)
+
+### 🔐 Lockout de auth POR IP + logging do IP nas falhas
+
+- **Problema (cliente)**: logs cheios de "too many failed attempts" — a proteção brute-force era **global**: qualquer cliente sem credenciais (bots da internet, browser sem cache, scripts) bloqueava o dispositivo durante 25 s para TODOS, incluindo o dono com credenciais válidas.
+- **Correção**: contadores de falha e lockout passam a ser **por IP** (até 4 IPs rastreados, evicção do mais antigo):
+  - Um IP sem credenciais bloqueia-se a si próprio; os restantes continuam a funcionar.
+  - Cada falha é registada nos logs com o **IP de origem** (`Failed login attempt 1/3 from 192.168.1.x`), permitindo identificar o culpado.
+  - Mensagens 429 específicas por IP.
+- Comportamento mantido: 3 falhas em 5 min → lockout 25 s; atraso de 2 s por falha; login válido limpa o contador do IP.
+- SECURITY.md atualizado.
+
+---
+
+### 🌡️ Min-Temp sobrepõe-se às proteções de bateria (opção, default ON)
+
+- **Problema (cliente)**: com híbrido (Solax) + bateria, a "temperatura mínima de segurança" mostrava o aviso "ACTIVA" mas o canal ficava a 0 W — a **proteção de bateria** (SOC < `min_battery_soc`, default 80%) e a **prioridade de bateria** (descarga) devolviam antes de aplicar o floor do min-temp. No inverno (SOC baixo) a segurança nunca aquecia.
+- **Nova opção** `min_temp_override_all` (**default ON**), checkbox na secção de temperatura mínima: quando ativa e a água está abaixo do mínimo, o min-temp sobrepõe-se a:
+  - Proteção de bateria (SOC mínimo) e prioridade de bateria (descarga) — pode gastar bateria para garantir água quente (a proteção de bateria pode ser configurada no próprio inversor);
+  - Agendamentos (o duty do schedule passa a ter o floor do min-temp como mínimo).
+- **Invariantes mantidos (sempre acima)**: peak shaving (potência contratada — log novo "Peak Shaving sobrepõe-se ao MinTemp"), corte térmico do TRIAC e data timeout.
+- **FIX — aviso honesto**: a flag `min_temp_safety_active` é agora limpa nos early-returns (BOOST, OFF, data timeout, corte térmico) — o alerta "SEGURANÇA ACTIVA" nunca mais fica preso a mostrar com PWM 0.
+- Config: campo novo em `/config` (GET/POST), `config.json` e NVS (`min_temp_ovr`); i18n em 6 línguas.
+
+---
+
+### ☁️ Nova fonte: GoodWe SEMS Portal Cloud (`goodwe_sems`)
+
+- **Problema**: inversores GoodWe antigos (série DNS/DT, ex: GW3000-DNS) **não suportam Modbus TCP** — o módulo WiFi "Solar-WiFi" apenas envia dados para a nuvem SEMS Portal (sem API local). A fonte `goodwe_tcp` nunca ligava (porta 502 recusada).
+- **Solução**: nova fonte `GoodweSemsHttpSource` que lê a **nuvem SEMS Portal** (a mesma API da app oficial):
+  - Login na API v3 (`www.semsportal.com/api/v3/Common/CrossLogin`) com fallback automático para o login SEMS+ (`semsplus.goodwe.com`, password = base64(md5)).
+  - Leitura de `PowerStation/GetMonitorDetailByPowerstationId` → campos `ppv` e `pgrid` do campo `d` do inversor.
+  - Re-login automático quando o token expira (códigos 100002/C0602); backoff de 5 min após 3 falhas; poll a cada 30 s.
+  - `pgrid` SEMS (+ exporta) convertido para a convenção do SolarDiverter (+ importa).
+  - **Segurança**: deteção de dados obsoletos na nuvem (`lastUpdateTime` > 15 min) — se o inversor deixar de enviar para a nuvem, a fonte falha e o DATA TIMEOUT do sistema força **PWM = 0** em modo AUTO (mesma proteção já existente para outras fontes).
+- **UI**: novo modelo "SEMS Portal Cloud (qualquer série)" na marca GoodWe (Meters tab) — campos conta/palavra-passe SEMS + **ID da central** (powerStationId). Campo IP e porta escondidos para este tipo.
+- **Limitação**: o inversor envia para a nuvem a cada ~3–5 min, por isso os valores têm essa idade máxima (delay inerente ao cloud; para dados locais em tempo real é preciso EzLogger Pro).
+- Config: `source.sems_plant_id` novo campo no `/config` (GET/POST).
+
+---
+
+### 🎚️ FIX — sliders do Boost eram pisados pelo polling de estado
+
+- **Sintoma**: ao arrastar os sliders do Boost (nível % e duração), os valores "saltavam" de volta para o valor anterior 1–2 s depois — parecia que o slider "não assumia".
+- **Causa**: o `updateStatus()` (polling de ~2 s) sincronizava sempre os sliders com `boost_duty_pct`/`boost_duration_min` do dispositivo (guard apenas para o slider em foco). O valor do utilizador era sobrescrito no poll seguinte, antes de carregar em "Activar".
+- **FIX (só FS/UI)**: a sincronização só acontece quando o valor do dispositivo **muda de facto** (tracking de `lastSyncedBoostDuty`/`lastSyncedBoostDuration`) — o utilizador pode arrastar os sliders à vontade; ao ativar, o dispositivo publica os valores novos e a UI sincroniza.
+- Firmware recompilado com BUILD_NUMBER 8 (código idêntico ao build 7); SPIFFS regenerado.
+- QA completo executado no build 7 (192.168.1.140): modos OFF/AUTO/MANUAL persistem entre reinícios; Boost ativa/cancela corretamente (duty 60% → PWM 153); canais PWM seguem o duty em todas as transições; CSRF/segredos/JSON de UI OK.
+
+---
+
+## v2.0.0-pro — 13 October 2026 (build 7)
+
+### 📡 Deye / Sunsynk e Sofar via logger Solarman — protocolo V5 (leituras a funcionar)
+
+- **Problema**: os presets Deye/Sunsynk (e Sofar LSW-3) ligavam ao logger Solarman na porta 8899 com **Modbus TCP puro** — a ligação TCP era aceite ("consigo ligar") mas os pedidos nunca tinham resposta ("sem leituras"), porque o logger só fala o protocolo proprietário **Solarman V5** (frames `A5 … 15` com checksum, sequência, SN do logger e Modbus RTU+CRC encapsulados). A app Solarman funcionava porque implementa o V5.
+- **Correção**: `ModbusTcpGenericSource` (PRO) ganhou transporte **Solarman V5** (`use_solarman_v5` + `logger_sn` na config da fonte):
+  - Frame V5 de pedido: `A5 | len | 0x4510 | seq | SN logger | payload | checksum | 15` com o pedido Modbus RTU (FC03/04 + CRC16) encapsulado.
+  - Resposta `0x1510` validada (checksum, sequência, SN) — tolera keep-alives (`0x4710`) e o CRC RTU duplicado de alguns loggers.
+  - **Modbus ID = 1** (endereço do inversor no barramento RS-485 do logger); o **SN é o do LOGGER** (campo novo na UI), não o do inversor.
+- **UI**: nova secção "Logger Solarman (protocolo V5)" com checkbox e campo SN — aparece automaticamente nos perfis com `transport: solarman_v5` (Deye/Sunsynk 1F/3F/string e Sofar HYD/KTLX).
+- Mapa de registos confirmado para o **SUN-6K-SG05LP1-EU-AM2-P** (protocolo 0x0201) contra o documento oficial Deye V1.19 e o repo `VMrenato/homeassistant-deye-tcan485-esphome` (hardware real): grid 169, PV1 186, SOC 184, bateria 190, carga 178 — igual ao preset existente; o problema era só o transporte.
+- Obtém o SN do logger na app Solarman (informação do dispositivo) ou na página web do logger (admin/admin). Nota: o logger aceita **1 cliente** de cada vez — se a app Solarman estiver aberta no telemóvel, a ligação do SolarDiverter pode ser retomada automaticamente ao fechar a app.
+
+---
+
+## v2.0.0-pro — 3 October 2026 (build 6)
+
+### 🔓 Bootstrap OTA — atualização remota de UIs antigas (pré-v2.0)
+
+- **Problema**: dispositivo com UI antiga (pré-v2.0, sem header CSRF) e firmware novo ficava bloqueado para atualizações remotas — `/update` e `/update-spiffs` eram rejeitados com "Security header missing" e, sem USB no local, não havia forma de atualizar o SPIFFS via DNS.
+- **Exceção aplicada** (só firmware): `/update` e `/update-spiffs` isentos do header CSRF (upload de ficheiro não é forjável cross-site); com auth desativada o upload é permitido (pré-v2.0), com auth ativa as credenciais Basic continuam obrigatórias.
+- **Fluxo suportado**: v1.3.6 remoto → firmware build 6 pela UI antiga → após reboot, `spiffs.bin` pela UI antiga → UI nova instalada e tudo normalizado.
+- Rate-limit e guard multipart mantidos. Ver SECURITY.md.
+
+---
+
+## v2.0.0-pro — 3 October 2026 (build 5)
+
+### 🌐 FIX — página OTA dedicada (ota.html)
+
+- **`ota.html` não enviava o header CSRF `X-SolarDiverter: 1`** — o firmware v2.0+ rejeitava o POST com "Security header missing" e era impossível atualizar firmware/SPIFFS pela página OTA dedicada (a UI principal nunca teve o problema — o `script.js` já envia o header em todos os POSTs).
+- Corrigido no `ota.html` (upload de firmware e SPIFFS) + SPIFFS regenerado (`spiffs.bin` MD5 `020c5dc0...`).
+- Firmware recompilado com BUILD_NUMBER 5 (código idêntico ao build 4).
+- Para atualizar um dispositivo com o SPIFFS antigo: usar a **UI principal** (Sistema → Firmware, que já envia o header) ou USB.
+
+---
+
+## v2.0.0-pro — 1 October 2026 (build 4)
+
+### ⚡ BUG corrigido — canal ficava preso após Boost (não voltava ao AUTO)
+
+- **Sintoma reportado por cliente**: após ativar o Boost, o desviador não voltava a assumir o modo AUTO — o seletor global mostrava AUTO mas o dispositivo não aquecia; só voltava a funcionar depois de clicar na opção AUTO.
+- **Causa**: durante o boost, os modos dos canais passam a BOOST. Se a config era gravada nesse intervalo (ex.: comando MQTT do HA, ou save na UI), o flash ficava com os canais em BOOST. Num reboot o estado RAM (prev-mode) perdia-se: o canal arrancava em BOOST e, ao expirar o timer, revertia para OFF (default) — o seletor global continuava em AUTO mas o canal ficava OFF.
+- **Correções**:
+  - **Cura no boot**: canal em BOOST após reboot reverte para o modo global (CH1) / AUTO (restantes) e persiste (`config_dirty`).
+  - **Restauros persistem**: expiração e cancelamento de boost (HTTP `/api/boost`, MQTT ON/OFF, formato legacy) restauram os modos por canal **e** gravam-nos no flash.
+  - **Boost a 0%** é ignorado/cancelado em vez de bloquear o AUTO durante toda a duração (HTTP trata `duty<=0` como cancel; MQTT ON ignora `boost_power=0`; `load_control` só entra no ramo boost com `boost_active && boost_duty>0`).
+  - **Cancelamento legacy MQTT** (`boost`="0") passou a restaurar os modos por canal (antes só restaurava o modo global).
+- Apenas firmware (PRO) — sem alterações na WebUI/JS. Atualização OTA preserva a config; reiniciar após o update para a cura de boot atuar.
+
+---
+
+## v2.0.0-pro — 28 September 2026 (build 3)
+
+### 🕐 BUG corrigido — hora "desconfigurava" ~24h após o boot
+
+- **Causa**: o re-sync NTP a cada 24h usava `configTime(0, 0, server)`, que no core arduino-esp32 3.x repõe internamente o timezone para UTC (via `setTimeZone()`). Como o TZ configurado não era reaplicado, o relógio saltava para UTC cerca de 24h após o arranque — a Web UI passava a mostrar uma hora que não tinha sido configurada.
+- **Correção**: NTP passa a ser iniciado/re-sincronizado com `configTzTime()` (SNTP + TZ numa só chamada, sem reset para UTC). No re-sync de 24h usa-se `g_config.timezone` (a cópia `config_` do boot ficava desatualizada se o fuso fosse alterado pela UI depois do arranque).
+- Aplicado em PRO e LITE (`system_core.cpp`).
+- **Nota**: as etiquetas de hora dos gráficos de histórico são renderizadas no fuso horário do browser; se o PC do cliente estiver noutro fuso, podem diferir do relógio do dispositivo (comportamento conhecido, não alterado).
+
+---
+
+## v2.0.0-pro — 10 September 2026 (build 2)
+
+### ⏱️ Schedule + Tmax + excedente solar
+
+- **Excedente aproveitado dentro do horário**: com a opção "Libertar canal para AUTO quando T ≥ máx" (`use_auto_on_tmax`) ativa, ao atingir `temp_max` o schedule liberta o canal e o modo AUTO assume imediatamente, usando o excedente solar real durante o resto da janela (antes, no PRO, o AUTO só retomava após o fim do horário).
+- **Histerese mantida**: quando a temperatura desce abaixo de `temp_max − 0.5 °C`, o schedule retoma o controlo com o seu PWM configurado.
+- **Correção técnica (PRO)**: `update()` só faz early-return do schedule com `schedule_active_ && schedule_heating_`; `processSchedules()` deixou de forçar `current_duty_ = 0` a cada segundo quando liberto para AUTO.
+- **Correção técnica (LITE)**: `processSchedules()` deixou de re-zerar o duty a cada segundo quando liberto para AUTO.
+- `init()` PRO marca `schedule_heating_ = true` quando arranca com schedule ativo (evita transiente de 1 s no boot).
+
+### 🌐 WebUI — campo use_auto_on_tmax no backend
+
+- **BUG corrigido**: o campo `use_auto_on_tmax` existia na UI mas **não era serializado no GET `/config` nem lido no POST** — ficava sempre `false` no firmware. Agora é persistido corretamente (PRO e LITE).
+
+### 🔆 Perfis Deye/Sunsynk corrigidos e validados
+
+- Validado contra fontes externas: `home_assistant_solarman` (StephanJoubert) e `jlopez77/DeyeInverter`.
+- **`deye_sun` (Híbrido 1F)**: + bateria (reg 190) e carga (reg 178); flags `use_32bit_registers=false` e `soc_scale_10=false` aplicados pelo perfil.
+- **NOVO `deye_sg04lp3` (Híbrido 3F SUN-8/12K-SG04LP3)**: mapa próprio — grid 625, PV1 672, PV2 673, SOC 588, bateria 590, carga 653.
+- **`deye_string` (String G03)**: PV reg 80 (32-bit, escala 0.1), grid reg 82 (validar; zero-export pode exigir contador SDM externo).
+- **UI**: perfil passa a aplicar também `scale_factor` (script.js, PRO e LITE).
+- **Templates Modbus Universal**: correção "Daily Energy" (60→108) no template 1F; novo `modbus_deye_sg04lp3.json`.
+
+---
+
+## v2.0.0-pro — 6 September 2026 (build 47)
+
+### 🔐 Segurança — hardening IoT (build 47 — 6 September 2026)
+
+- **CSRF**: todos os POSTs exigem header `X-SolarDiverter: 1` (a UI própria envia; páginas cross-site não conseguem) — bloqueia configuração/reinicio/factory-reset via páginas maliciosas na LAN.
+- **Rate limiting ativo**: 25 req/s máx. em endpoints autenticados, bloqueio 5s (429). (O código existia mas nunca era chamado — agora é aplicado.)
+- **OTA seguro**: `/update` e `/update-spiffs` exigem **Autenticação Web ativa** (password definida) + verificação de **integridade MD5** (`X-MD5` calculado pela UI); POST sem ficheiro deixou de reiniciar o dispositivo (bug corrigido).
+- **Validação de credenciais**: password de auth com mínimo de 8 caracteres; impossível ativar auth sem password.
+- **Sanitização de input (XSS)**: device_name, nomes de canais PWM/sensores, duckdns subdomain e ntp_server são sanitizados antes de guardar.
+- **AP de setup protegido**: `SolarDiverter-Setup` passa a usar WPA2 com password `solardiverter` (documentada no manual/SECURITY.md).
+- **`/setup_config` só em modo SETUP**: em modo normal as credenciais WiFi mudam-se apenas via `/config` autenticado.
+- **Segredos mascarados nos logs**: o dump de debug do `config.json` no boot imprime passwords como `********`.
+- Novo documento **`SECURITY.md`** com o modelo de segurança, limitações e boas práticas.
+
+---
+
+## v1.3.6-pro — 2 September 2026 (build 46)
+
+### Opção de tema no firmware + contraste corrigido (build 46 — 2 September 2026)
+
+- **NOVO — Opção de tema guardada no firmware**: novo campo `ui_theme` na config (persistido em `config.json`, aplicado em qualquer navegador). Selector "Tema da Interface" na aba Sistema (🌙 Escuro / ☀️ Claro) + toggle rápido no header — ambos sincronizados e gravados no dispositivo.
+- **Tema claro = aspeto original**: o modo claro volta ao visual original pré-tema (fundo gradiente roxo `#667eea→#764ba2`, cards brancos, botões roxos) — reproduzido fielmente via tokens CSS.
+- **FIX — contraste no tema escuro**: ~260 cores hard-coded do tema claro original (caixas `#f5f5f5`/`#e8f5e9`/`#fff3cd`, texto `#666`, badges de estado, tabelas do scanner Modbus, canais PWM, OTA, alertas) convertidas em variáveis CSS com valores por tema. O Modbus Scanner, os canais PWM ("Canal 1" antes do hover) e todos os callouts ficam agora legíveis no escuro.
+- **i18n**: chaves de tema adicionadas em PT/EN/ES/FR/DE/IT.
+
+---
+
+## v1.3.6-pro — 1 September 2026 (build 45)
+
+### Fixes (build 45 — 1 September 2026)
+
+- **FIX — dropdown de redes WiFi vazio no primeiro acesso ao AP de setup**: no ESP32 o 1º scan após ligar o AP falha ou vem vazio com frequência (rádio a estabilizar) e não havia retry — o firmware devolvia logo erro/vazio e a página só mostrava as redes ao desligar e voltar a ligar ao AP. Agora: scan pré-iniciado em background ao ligar o AP + até 3 retries automáticos no firmware + até 4 retries no JS da página de setup (clique manual continua disponível como último recurso).
+- **FIX — WebUI da bateria AC desatualizada no dispositivo**: o buildfs empacota `pro/data/*.gz` (gerados por `compress_pro.py`), e esses ficheiros não tinham sido regenerados após as alterações em `pro/data_src/`. Regenerados (index.html, script.js, setup.html).
+- **NOVO — Tema escuro sóbrio (UI)**: `style.css` reescrito com design system de tokens CSS — paleta estilo OpenGridWorks: fundo quase preto azulado (`#06060c`), painéis slate (`#0a0f1a`), bordas muito subtis (8%) e acento ciano (`#22d3ee`). Cores de estado e fluxos em tons abafados. Toggle claro/escuro no header (🌙/☀️, guardado em `localStorage`; escuro por omissão) e gráficos canvas com cores adaptadas ao tema. Só altera o visual — toda a lógica e funcionalidades mantêm-se.
+
+---
+
+## v1.3.6-pro — 31 August 2026 (build 44)
+
+### Bateria AC — Zendure SolarFlow (build 44 — 31 August 2026)
+
+- **NOVO — Zendure SolarFlow (2400 AC+ / 2400 AC / 2400 Pro / 1600 AC+ / 800)**: bateria AC via API HTTP local (sem cloud) — `GET /properties/report` na porta 80. SOC lido de `electricLevel` (fallback `packData[0].socLevel`); potência calculada `packInputPower − outputPackPower` (+ = carga, − = descarga).
+- **UI**: novo tipo "Zendure SolarFlow" no dropdown da bateria AC; os campos Modbus (slave ID, registos) ficam ocultos automaticamente para baterias HTTP; porta muda para 80 por omissão.
+- **Requisito**: manter o **HEMS desativado** na app Zendure (senão o smart-matching sobrepõe as consignas manuais).
+
+---
+
+## v1.3.5-pro — 31 August 2026 (build 43)
+
+### Bateria AC — correções Marstek + novas baterias (build 43 — 31 August 2026)
+
+- **FIX — presets Marstek alinhados com o mapa verificado do ViperRNMC**: Venus E v3 → SOC 34002 (÷10) / potência 30001 (int16); Venus E v1/v2 → SOC 32104 (×1) / potência 32102 (int32, 2 registos). Os presets anteriores estavam trocados entre v2/v3 (o "v2" usava o mapa do v3 e vice-versa).
+- **FIX — escala do SOC e largura da potência agora configuráveis** na secção avançada da bateria AC: escala ÷10/×1, 16/32-bit, troca de palavras (Little Endian), inversão de sinal e FC3/FC4.
+- **NOVO — Marstek Venus A e Venus D** no dropdown da bateria AC (SOC 34002 ÷10 / potência 30001 int16).
+- **NOVO — Anker SOLIX Solarbank Max AC / 4 E5000 Pro** via Modbus TCP nativo: SOC reg 10014 (×1, FC4), potência reg 10008 (int32, FC4, sinal invertido). Requer "Third-Party Control" ativo na app Anker; apenas 1 cliente Modbus em simultâneo.
+- **Compatibilidade**: configurações antigas mantêm o comportamento anterior (÷10 fixo, int16, FC03) — os novos campos avançados só se aplicam a configurações guardadas com esta versão (`profile_id: ac_battery_v2`). Não é necessário reconfigurar instalações existentes.
+
+---
+
+## v1.3.4-pro — 20 August 2026 (build 42)
+
+### Integração Solplanet / AISWEI (build 42 — 20 August 2026)
+
+- **NOVO — `solplanet_http` (WiFi Dongle / Stick — API local)**: tal como as integrações Shelly, basta inserir o IP do dongle. Auto-detecta porta **8484 (HTTP, firmware antigo)** ⇄ **443 (HTTPS, firmware novo, certificado auto-assinado)**. Lê PV (`pac`), rede (`pac` do contador, +importa/−exporta) e bateria (`soc`/`pb`) em híbridos. Poll de 1 pedido por ~5 s para não bloquear o dongle (ESP32 frágil).
+- **NOVO — `solplanet_ailogger_tcp`**: Ai-Logger via Modbus TCP (porta 9999, unit 239, FC04 conforme UM0058). PV = potência total do site (reg 36100, int32); rede = contador SDM630 (reg 36156, **float32 IEEE-754**).
+- **NOVO — `solplanet_direct_tcp` / `solplanet_hybrid_tcp`**: RS-485 directo via adaptador TCP (ex: Elfin-EW11). Slave ID por defeito **3** (MB001 ASW GEN). PV reg 1370 (31371, S32 input FC04); rede reg 1111 (41112, S32 holding FC03); híbrido com SOC reg 1621 (31622, escala 0.01) e bateria reg 1618 (31619, S32).
+- **FIX — Modbus genérico**: adicionado suporte a function code por registo (FC03/FC04 mistos), leitura float32 IEEE-754 big-endian e divisor de SOC configurável (0.01/0.1/1x).
+
+---
+
+## v1.3.3-pro — 3 June 2026 (build 38)
+
+### Correções — Fontes PV Secundárias (build 38 — 3 June 2026)
+
+- **FIX crítico — PV secundários não apareciam no Energy Flow**: os valores das fontes PV secundárias (PV1/PV2) eram **substituídos** em vez de **somados** ao PV da fonte principal. Agora `solar_production_w += pv_sum` — o PV total reflete sempre fonte principal + todos os leitores PV configurados.
+- **FIX — `getPvPower()` retornava 0 para valores negativos em modo PV**: os Shelly reportam exportação/produção como potência negativa (CT orientado para exportação). Todos os sources em `pv_mode` passam a usar `fabsf()` — o sinal é ignorado:
+  - `ShellyPmMiniGen3Source` (Shelly PM Mini Gen3 - Fonte PV)
+  - `Shelly3EMHttpSource` (Shelly 3EM - Fonte PV)
+  - `ShellyProHttpSource` (Shelly Pro 3EM - Fonte PV)
+- **FIX — PV secundário com 0 W ao boot sobrescrevia fonte principal**: `ShellyHttpSource` não sobrepunha `getLastUpdateMs()` — o valor padrão retornava `millis()`, tornando a fonte sempre "fresca" mesmo antes do primeiro poll. `solar_production_w` era substituído por 0 durante os primeiros segundos. Corrigido com rastreio explícito de `last_update_ms_` (iniciado a 0; `lu==0` → não fresco).
+- **NOVO — `shelly_http_pv`**: novo tipo de fonte para **Shelly EM Gen1 como medidor PV dedicado** — usa o canal 0 (primeiro CT) como produção solar em vez do canal 1. Disponível no dropdown "Modelo / Série" como _"Shelly EM (Gen1) — Fonte PV"_.
+
+---
+
+## v1.3.3-pro — 1 June 2026 (build 37)
+
+### New Features (builds 24–37 — 1 June 2026)
+- **i18n literal keys (boost) fixed** in ES/FR/DE/IT; race condition on initial WebUI load resolved.
+- **Shelly polling** reduced from 1000 ms to 20 000 ms — WebUI loads instantly without timeouts.
+- **Channel 1 not starting after reboot** and OFF button sometimes ignored by scheduler — both fixed.
+- **WebUI polling** reduced from 500 ms to 2000 ms — no timeouts, no console errors.
+- **Universal proportional algorithm**: adaptive thresholds based on % of `rated_load_w`, guaranteed anti-overshoot, reduced cooldowns.
+- **AUTO starts without requiring OFF→AUTO** cycle; interface 5–6× faster (GZIP 82%); inverter dropdown fixed after reboot.
+
+## v1.3.3-pro — 1 June 2026 (build 23)
+
+### New Features (build 23 — 1 June 2026)
+- **Medidor de Carga Real (PRO)**: novo subsistema `LoadMeter` que liga um **Shelly Plug/1PM (Gen1, Gen2, Gen3)** em série com a resistência/diverter para medir a potência real consumida, substituindo a estimativa calculada por `(duty/255) × rated_load_w`.
+  - Detecção automática da geração do Shelly: tenta `/rpc/Shelly.GetStatus` (Gen2/Gen3 — campos `switch:0.apower`, `pm1:0.apower`, `pm1:0.act_power`) e fallback para `/status` (Gen1 — `meters[0].power`, `emeters[0].power`).
+  - Autenticação HTTP Basic opcional (username + password).
+  - Polling a cada 2s; fallback automático para estimativa PWM se o medidor ficar sem resposta por >5s.
+  - Flag `load_power_from_meter` exposta no GET `/api/status` para saber se o valor é real ou estimado.
+  - UI completa no separador **Medidores** (secção "Medidor de Carga Real PRO"): enable toggle, campo IP, campos de autenticação, indicador de leitura ao vivo.
+  - Persistência completa em SPIFFS (`/config.json`). Password nunca enviada em claro para o browser (mascarada com `********`).
+
+## v1.1.3-lite — 1 June 2026
+
+### New Features
+- **External Load Meter (LITE)**: connect a Shelly Plug or 1PM (Gen1/Gen2/Gen3) in series before the SolarDiverter to measure real consumed power. Replaces PWM estimate — REAL badge in energy flow dashboard, live reading panel in WebUI.
+- **i18n HTML rendering fix**: hints with `<code>`, `<strong>`, `<br>` tags now render correctly in WebUI (was showing raw HTML text).
+- **Energy flow REAL badge**: Resistência node shows green REAL badge when load meter is active.
+- **load-meter-live panel**: moved outside form element; flex layout with ⚡ icon and live watt reading.
+
+---
 
 ## v1.3.3-pro (Stable) — 15 May 2026 (build 18)
 

@@ -4,11 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SolarDiverter</title>
-    <link rel="stylesheet" href="style.css?v=134">
+    <link rel="stylesheet" href="style.css?v=139">
+    <meta name="theme-color" content="#06060c">
 </head>
 <body>
     <div class="container">
         <header>
+            <button id="theme-toggle" onclick="toggleTheme()" title="Dark/Light" aria-label="Dark/Light">🌙</button>
             <h1 data-i18n="app_title">☀️ SolarDiverter</h1>
             <p data-i18n="app_subtitle">Desviador Inteligente de Energia Solar para ESP32</p>
             <p id="system-clock" style="font-size: 0.9rem; margin-top: 5px; opacity: 0.9; font-weight: bold; background: rgba(255,255,255,0.2); display: inline-block; padding: 2px 12px; border-radius: 4px;"><span id="clock-date">--/--/----</span> &nbsp; <span id="clock-time">--:--:--</span></p>
@@ -69,69 +71,69 @@
                             <button id="mode-btn-off" class="mode-btn-v" onclick="setMode(0)" data-i18n="mode_off">Desligado</button>
                             <button id="mode-btn-auto" class="mode-btn-v" onclick="setMode(1)" data-i18n="mode_auto">Automático</button>
                             <button id="mode-btn-manual" class="mode-btn-v" onclick="setMode(2)" data-i18n="mode_manual">Manual</button>
-                            <button id="mode-btn-boost" class="mode-btn-v" onclick="toggleBoostPanel()" style="background:#ff9800; color:#fff; border-color:#e65100;">🚀 BOOST</button>
+                            <button id="mode-btn-boost" class="mode-btn-v" onclick="toggleBoostPanel()" style="background:#ff9800; color:#fff; border-color: var(--bx-amber-border);">🚀 BOOST</button>
                         </div>
                         <!-- Boost inline panel (hidden by default) -->
-                        <div id="boost-inline-panel" style="display:none; margin-top:8px; padding:10px; background:#fff3e0; border:1px solid #ff9800; border-radius:6px;">
+                        <div id="boost-inline-panel" style="display:none; margin-top:8px; padding:10px; background: var(--bx-amber); border: 1px solid var(--bx-amber-border); border-radius:6px;">
                             <div style="margin-bottom:8px;">
-                                <label style="display:block; font-size:0.82em; font-weight:bold; color:#e65100; margin-bottom:3px;">⏱ Duração</label>
+                                <label style="display:block; font-size:0.82em; font-weight:bold; color: var(--amber-text); margin-bottom:3px;">⏱ Duração</label>
                                 <div style="display:flex; align-items:center; gap:6px;">
-                                    <input type="range" id="boost-duration" value="120" min="30" max="480" step="30" style="flex:1;" oninput="(function(v){var h=Math.floor(v/60),m=v%60;document.getElementById('boost-duration-val').textContent=(h>0?h+'h ':'')+(m>0?m+'min':'');}).call(this,+this.value)">
-                                    <span id="boost-duration-val" style="font-size:0.9em; font-weight:bold; color:#e65100; min-width:56px; text-align:right;">2h</span>
+                                    <input type="range" id="boost-duration" value="120" min="30" max="480" step="30" style="flex:1;" oninput="(function(v){var h=Math.floor(v/60),m=v%60;document.getElementById('boost-duration-val').textContent=(h>0?h+'h ':'')+(m>0?m+'min':'');}).call(this,+this.value)" onchange="saveBoostDefaults()">
+                                    <span id="boost-duration-val" style="font-size:0.9em; font-weight:bold; color: var(--amber-text); min-width:56px; text-align:right;">2h</span>
                                 </div>
                             </div>
                             <div style="margin-bottom:8px;">
-                                <label style="display:block; font-size:0.82em; font-weight:bold; color:#e65100; margin-bottom:3px;">⚡ Potência PWM</label>
+                                <label style="display:block; font-size:0.82em; font-weight:bold; color: var(--amber-text); margin-bottom:3px;">⚡ Potência PWM</label>
                                 <div style="display:flex; align-items:center; gap:6px;">
-                                    <input type="range" id="boost-duty" value="100" min="10" max="100" step="5" style="flex:1;" oninput="document.getElementById('boost-duty-val').textContent=this.value+'%'">
-                                    <span id="boost-duty-val" style="font-size:1em; font-weight:bold; color:#e65100; min-width:38px; text-align:right;">100%</span>
+                                    <input type="range" id="boost-duty" value="100" min="10" max="100" step="5" style="flex:1;" oninput="document.getElementById('boost-duty-val').textContent=this.value+'%'" onchange="saveBoostDefaults()">
+                                    <span id="boost-duty-val" style="font-size:1em; font-weight:bold; color: var(--amber-text); min-width:38px; text-align:right;">100%</span>
                                 </div>
                             </div>
                             <div style="display:flex; gap:6px;">
                                 <button class="btn" onclick="sendBoost()" style="flex:1; padding:6px; font-size:0.85em; background:#ff9800; color:#fff;">Activar</button>
                                 <button class="btn" onclick="cancelBoost()" style="flex:1; padding:6px; font-size:0.85em; background:#e53935; color:#fff;">Parar</button>
                             </div>
-                            <div id="boost-inline-status" style="margin-top:6px; font-size:0.82em; color:#e65100; text-align:center;"></div>
+                            <div id="boost-inline-status" style="margin-top:6px; font-size:0.82em; color: var(--amber-text); text-align:center;"></div>
                         </div>
                     </div>
                 </div>
                 <!-- Schedule Active Alert -->
-                <div id="schedule-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: #fff3cd; color: #856404; border: 1px solid #ffeeba; border-radius: 4px; text-align: center;">
+                <div id="schedule-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: var(--bx-warn); color: var(--warn); border: 1px solid var(--bx-warn-border); border-radius: 4px; text-align: center;">
                     <strong data-i18n="schedule_active">🕒 AGENDAMENTO ACTIVO</strong><br>
                     <span data-i18n="schedule_override">Carregamento automático substituído pelo agendamento.</span>
                 </div>
                 <!-- Min Temp Safety Alert -->
-                <div id="min-temp-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; border-radius: 4px; text-align: center;">
+                <div id="min-temp-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: var(--bx-danger); color: var(--danger); border: 1px solid var(--bx-danger-border); border-radius: 4px; text-align: center;">
                     <strong>🌡️ SEGURANÇA TEMP. MÍNIMA ACTIVA</strong><br>
                     <span data-i18n="min_temp_safety_active_desc">Aquecimento forçado - temperatura da água abaixo do mínimo.</span>
                 </div>
                 <!-- Min Temp Safety OFF Mode Warning -->
-                <div id="min-temp-off-warning" style="display:none; margin-top: 15px; padding: 10px; background-color: #fff3cd; color: #856404; border: 1px solid #ffeeba; border-radius: 4px; text-align: center;">
+                <div id="min-temp-off-warning" style="display:none; margin-top: 15px; padding: 10px; background-color: var(--bx-warn); color: var(--warn); border: 1px solid var(--bx-warn-border); border-radius: 4px; text-align: center;">
                     <strong>⚠️ SEGURANÇA TEMP. MÍNIMA INACTIVA</strong><br>
                     <span data-i18n="min_temp_safety_off_desc">O dispositivo está em modo OFF. A segurança de temperatura mínima não está activa.</span>
                 </div>
                 <!-- Data Timeout Alert -->
-                <div id="data-timeout-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; border-radius: 4px; text-align: center;">
+                <div id="data-timeout-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: var(--bx-danger); color: var(--danger); border: 1px solid var(--bx-danger-border); border-radius: 4px; text-align: center;">
                     <strong data-i18n="data_timeout_title">⚠️ SEM LEITURAS DE ENERGIA</strong><br>
                     <span data-i18n="data_timeout_desc">Sem dados há mais de 60s. PWM desligado por segurança. A tentar restabelecer...</span>
                 </div>
                 <!-- Thermal Cutoff Alert -->
-                <div id="thermal-cutoff-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; border-radius: 4px; text-align: center;">
+                <div id="thermal-cutoff-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: var(--bx-danger); color: var(--danger); border: 1px solid var(--bx-danger-border); border-radius: 4px; text-align: center;">
                     <strong data-i18n="thermal_cutoff_title">🔥 PROTEÇÃO TÉRMICA ATIVA</strong><br>
                     <span data-i18n="thermal_cutoff_desc">TRIAC sobreaquecido. PWM desligado por segurança. Aguarde arrefecimento...</span>
                 </div>
                 <!-- Schedule Sensor Fail Alert -->
-                <div id="schedule-sensor-fail-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: #fff3cd; color: #856404; border: 1px solid #ffeeba; border-radius: 4px; text-align: center;">
+                <div id="schedule-sensor-fail-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: var(--bx-warn); color: var(--warn); border: 1px solid var(--bx-warn-border); border-radius: 4px; text-align: center;">
                     <strong data-i18n="schedule_sensor_fail_title">⚠️ SENSOR TEMPERATURA FALHOU</strong><br>
                     <span data-i18n="schedule_sensor_fail_desc">Agendamento ativo sem controlo de temperatura. PWM fixo em uso.</span>
                 </div>
                 <!-- Source Error Alert -->
-                <div id="source-error-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: #fff3cd; color: #856404; border: 1px solid #ffeeba; border-radius: 4px; text-align: center;">
+                <div id="source-error-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: var(--bx-warn); color: var(--warn); border: 1px solid var(--bx-warn-border); border-radius: 4px; text-align: center;">
                     <strong data-i18n="source_error_title">⚠️ ERRO NO DATA SOURCE</strong><br>
                     <span data-i18n="source_error_desc">Sem leitura do data source. Verifique o IP e a configuração na aba Configurações.</span>
                 </div>
                 <!-- Thermostat Open Alert -->
-                <div id="thermostat-open-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: #fff8e1; color: #e65100; border: 1px solid #ffcc02; border-radius: 4px; text-align: center;">
+                <div id="thermostat-open-alert" style="display:none; margin-top: 15px; padding: 10px; background-color: var(--bx-amber); color: var(--amber-text); border: 1px solid var(--warn); border-radius: 4px; text-align: center;">
                     <strong>🔒 TERMOSTATO SATURADO</strong><br>
                     <span>Termoacumulador cheio — registo de potencia suspenso para evitar dados errados.</span>
                 </div>
@@ -231,6 +233,7 @@
                         <div class="flow-box" style="grid-area: diverter;">
                             🤖 <span data-i18n="flow_diverter">Diverter</span>
                             <span id="gauge-div-val" class="gauge-value">0%</span>
+                            <span id="diverter-meter-badge" style="display:none; font-size:0.65em; font-weight:bold; color: var(--ok); background: var(--bx-ok); border-radius:4px; padding:1px 5px; margin-left:3px;">🔌 real</span>
                             <div class="gauge-bar gauge-diverter"><div id="gauge-diverter" class="gauge-fill"></div></div>
                             <div id="flow-temp-triac" class="flow-temp-inline" style="display:none;">
                                 <span class="temp-inline-icon">🌡️</span><span id="flow-temp-triac-value" class="temp-inline-value">--°C</span>
@@ -318,7 +321,7 @@
                         <span data-i18n="phase_imbalance">Desequilíbrio de Fases</span>
                         <span id="phase-imbalance-pct">0%</span>
                     </div>
-                    <div style="background: #e0e0e0; height: 8px; border-radius: 4px; overflow: hidden;">
+                    <div style="background: var(--bx-neutral-2); height: 8px; border-radius: 4px; overflow: hidden;">
                         <div id="phase-imbalance-bar" style="height: 100%; width: 0%; background: linear-gradient(90deg, #4CAF50, #FFC107, #F44336); transition: width 0.3s;"></div>
                     </div>
                 </div>
@@ -342,7 +345,7 @@
                     </div>
                 </div>
                 <!-- Boost Status (controlo via botão BOOST no painel de modo) -->
-                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 10px; background: #f5f5f5; border-radius: 6px;">
+                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 10px; background: var(--bx-neutral); border-radius: 6px;">
                     <span style="font-weight: bold;" data-i18n="boost_label">🚀 Boost:</span>
                     <span id="boost-status" style="flex:1;" data-i18n="boost_inactive">Inativo</span>
                 </div>
@@ -360,10 +363,10 @@
                     </div>
                     <h3 data-i18n="chart_hourly_title" style="margin-top: 15px;">Consumo da Resistência (últimas 48h)</h3>
                     <canvas id="chart-hourly" width="600" height="170" style="width:100%; max-width:100%;"></canvas>
-                    <p id="chart-hourly-empty" data-i18n="chart_hourly_empty" style="display:none; text-align:center; color:#aaa; font-size:0.85em; margin:4px 0;">A aguardar dados horários...</p>
+                    <p id="chart-hourly-empty" data-i18n="chart_hourly_empty" style="display:none; text-align:center; color: var(--text-faint); font-size:0.85em; margin:4px 0;">A aguardar dados horários...</p>
                     <h3 data-i18n="chart_daily_title" style="margin-top: 15px;">Energia Desviada Diária (últimos 30 dias)</h3>
                     <canvas id="chart-daily" width="600" height="170" style="width:100%; max-width:100%;"></canvas>
-                    <p id="chart-daily-empty" data-i18n="chart_daily_empty" style="display:none; text-align:center; color:#aaa; font-size:0.85em; margin:4px 0;">A aguardar dados diários...</p>
+                    <p id="chart-daily-empty" data-i18n="chart_daily_empty" style="display:none; text-align:center; color: var(--text-faint); font-size:0.85em; margin:4px 0;">A aguardar dados diários...</p>
                 </div>
             </section>
         </div>
@@ -390,6 +393,15 @@
                     </select>
                 </div>
 
+                <div class="form-group">
+                    <label for="onewire-pin">Pino OneWire da Sonda</label>
+                    <select id="onewire-pin">
+                        <option value="2" selected>GPIO 2</option>
+                        <option value="18">GPIO 18</option>
+                        <option value="19">GPIO 19</option>
+                        <option value="23">GPIO 23</option>
+                    </select>
+                </div>
 
                 <div class="form-group" id="sensor-env-group">
                     <label for="sensor-env" data-i18n="ambient_sensor">Sensor Ambiente</label>
@@ -412,7 +424,7 @@
                 </div>
 
                 <!-- Extra 1 Sensor (hidden by default) -->
-                <div class="form-group extra-sensor-config" id="sensor-extra1-config" style="display:none; margin-left: 20px; padding-left: 15px; border-left: 3px solid #ddd;">
+                <div class="form-group extra-sensor-config" id="sensor-extra1-config" style="display:none; margin-left: 20px; padding-left: 15px; border-left: 3px solid var(--border-strong);">
                     <label for="sensor-extra-name" data-i18n="extra_sensor_name">Nome do Sensor Extra 1</label>
                     <input type="text" id="sensor-extra-name" name="sensor_extra_name" placeholder="Sensor Extra" data-i18n-placeholder="extra_sensor_name" maxlength="24">
                     <label for="sensor-extra" data-i18n="temp_extra" style="margin-top: 10px;">Endereço do Sensor</label>
@@ -422,7 +434,7 @@
                 </div>
 
                 <!-- Extra 2 Sensor (hidden by default) -->
-                <div class="form-group extra-sensor-config" id="sensor-extra2-config" style="display:none; margin-left: 20px; padding-left: 15px; border-left: 3px solid #ddd;">
+                <div class="form-group extra-sensor-config" id="sensor-extra2-config" style="display:none; margin-left: 20px; padding-left: 15px; border-left: 3px solid var(--border-strong);">
                     <label for="sensor-extra2-name" data-i18n="extra2_sensor_name">Nome do Sensor Extra 2</label>
                     <input type="text" id="sensor-extra2-name" name="sensor_extra2_name" placeholder="Extra 2" maxlength="24">
                     <label for="sensor-extra2" data-i18n="temp_extra2" style="margin-top: 10px;">Endereço do Sensor</label>
@@ -432,7 +444,7 @@
                 </div>
 
                 <!-- Extra 3 Sensor (hidden by default) -->
-                <div class="form-group extra-sensor-config" id="sensor-extra3-config" style="display:none; margin-left: 20px; padding-left: 15px; border-left: 3px solid #ddd;">
+                <div class="form-group extra-sensor-config" id="sensor-extra3-config" style="display:none; margin-left: 20px; padding-left: 15px; border-left: 3px solid var(--border-strong);">
                     <label for="sensor-extra3-name" data-i18n="extra3_sensor_name">Nome do Sensor Extra 3</label>
                     <input type="text" id="sensor-extra3-name" name="sensor_extra3_name" placeholder="Extra 3" maxlength="24">
                     <label for="sensor-extra3" data-i18n="temp_extra3" style="margin-top: 10px;">Endereço do Sensor</label>
@@ -442,7 +454,7 @@
                 </div>
                 <!-- v130-extra45-marker -->
                 <!-- Extra 4 Sensor (v1.3.0) (hidden by default) -->
-                <div class="form-group extra-sensor-config" id="sensor-extra4-config" style="display:none; margin-left: 20px; padding-left: 15px; border-left: 3px solid #ddd;">
+                <div class="form-group extra-sensor-config" id="sensor-extra4-config" style="display:none; margin-left: 20px; padding-left: 15px; border-left: 3px solid var(--border-strong);">
                     <label for="sensor-extra4-name" data-i18n="extra4_sensor_name">Nome do Sensor Extra 4</label>
                     <input type="text" id="sensor-extra4-name" name="sensor_extra4_name" placeholder="Extra 4" maxlength="24">
                     <label for="sensor-extra4" data-i18n="temp_extra4" style="margin-top: 10px;">Endereço do Sensor</label>
@@ -452,7 +464,7 @@
                 </div>
 
                 <!-- Extra 5 Sensor (v1.3.0) (hidden by default) -->
-                <div class="form-group extra-sensor-config" id="sensor-extra5-config" style="display:none; margin-left: 20px; padding-left: 15px; border-left: 3px solid #ddd;">
+                <div class="form-group extra-sensor-config" id="sensor-extra5-config" style="display:none; margin-left: 20px; padding-left: 15px; border-left: 3px solid var(--border-strong);">
                     <label for="sensor-extra5-name" data-i18n="extra5_sensor_name">Nome do Sensor Extra 5</label>
                     <input type="text" id="sensor-extra5-name" name="sensor_extra5_name" placeholder="Extra 5" maxlength="24">
                     <label for="sensor-extra5" data-i18n="temp_extra5" style="margin-top: 10px;">Endereço do Sensor</label>
@@ -464,13 +476,13 @@
 
                 <!-- Minimum Water Temperature Safety -->
                 <div id="min-temp-safety-section" style="margin-top:20px;">
-                <details style="background:#e8f5e9; border:1px solid #a5d6a7; border-left:4px solid #43a047; border-radius:6px; padding:0;">
+                <details style="background: var(--bx-ok); border: 1px solid var(--bx-ok-border); border-left: 4px solid var(--bx-ok-strong); border-radius:6px; padding:0;">
                 <summary style="cursor:pointer; padding:12px 16px; font-weight:600; font-size:1.1em; user-select:none; list-style:none; display:flex; align-items:center; gap:8px;">
                     <span style="display:inline-block; transition:transform 0.2s;">▶</span>
                     <span data-i18n="min_temp_safety_title">Temperatura Mínima de Segurança</span>
                 </summary>
                 <div style="padding:0 16px 16px 16px;">
-                <div id="min-temp-no-sensor-warn" style="display:none; background:#fff3e0; border-left:3px solid #ff8f00; border-radius:4px; padding:8px 12px; margin-bottom:10px; font-size:0.92em; color:#5d4037;">
+                <div id="min-temp-no-sensor-warn" style="display:none; background: var(--bx-amber); border-left: 3px solid var(--bx-amber-border); border-radius:4px; padding:8px 12px; margin-bottom:10px; font-size:0.92em; color: var(--amber-text);">
                     ⚠️ Nenhum sensor de água configurado. Seleccione um sensor de água na secção de sensores acima para activar esta funcionalidade.
                 </div>
                 <p class="hint" data-i18n="min_temp_safety_hint">Garante que a água nunca arrefece demasiado. Se a temperatura baixar abaixo do valor definido, o aquecimento liga automaticamente — mesmo sem sol. Só actua no modo <strong>AUTO</strong>.</p>
@@ -479,6 +491,13 @@
                         <input type="checkbox" id="min_temp_enabled" name="min_temp_enabled">
                         <span data-i18n="min_temp_safety_enable">Activar temperatura mínima de segurança</span>
                     </label>
+                </div>
+                <div class="form-group">
+                    <label for="min_temp_override_all">
+                        <input type="checkbox" id="min_temp_override_all" name="min_temp_override_all" checked>
+                        <span data-i18n="min_temp_override_all">Sobrepõe-se às proteções de bateria e agendamentos</span>
+                    </label>
+                    <p class="hint" data-i18n="min_temp_override_all_hint">Quando ativa, a temperatura mínima aquece mesmo com a bateria abaixo do SOC mínimo ou a descarregar (pode gastar bateria para garantir água quente). A potência máxima contratada e o corte térmico continuam sempre protegidos.</p>
                 </div>
                 <div class="form-group" style="display:flex; gap:10px; flex-wrap:wrap;">
                     <div style="flex:1; min-width:120px;">
@@ -494,10 +513,10 @@
                     <div style="flex:1; min-width:180px;">
                         <label data-i18n="min_temp_pwm_label">Potência de aquecimento: <strong><span id="min_temp_pwm_val">100</span>%</strong></label>
                         <div style="display:flex; align-items:center; gap:6px;">
-                          <span style="font-size:0.8em; color:#888; white-space:nowrap;">50%</span>
+                          <span style="font-size:0.8em; color: var(--text-faint); white-space:nowrap;">50%</span>
                           <input type="range" id="min_temp_pwm" name="min_temp_pwm" min="50" max="100" step="1" value="100"
                                  oninput="document.getElementById('min_temp_pwm_val').textContent=this.value" style="flex:1;">
-                          <span style="font-size:0.8em; color:#888; white-space:nowrap;">100%</span>
+                          <span style="font-size:0.8em; color: var(--text-faint); white-space:nowrap;">100%</span>
                         </div>
                         <p class="hint" data-i18n="min_temp_pwm_hint">100% aquece mais rápido mas consome mais energia. 50% é mais económico mas demora mais.</p>
                     </div>
@@ -507,13 +526,13 @@
                 </div>
 
                 <!-- Temperature Band Control -->
-                <details style="margin-top:20px; background:#f0f4ff; border:1px solid #c5d0e8; border-left:4px solid #5b7fce; border-radius:6px; padding:0;">
+                <details style="margin-top:20px; background: var(--bx-info); border: 1px solid var(--bx-info-border); border-left: 4px solid var(--info); border-radius:6px; padding:0;">
                 <summary style="cursor:pointer; padding:12px 16px; font-weight:600; font-size:1.1em; user-select:none; list-style:none; display:flex; align-items:center; gap:8px;">
                     <span style="display:inline-block; transition:transform 0.2s;">▶</span>
                     <span data-i18n="temp_band_control">Controlo por Banda de Temperatura</span>
                 </summary>
                 <div style="padding:0 16px 16px 16px;">
-                <div id="temp-band-no-sensor-warn" style="display:none; background:#fff3e0; border-left:3px solid #ff8f00; border-radius:4px; padding:8px 12px; margin-bottom:10px; font-size:0.92em; color:#5d4037;" data-i18n="no_water_sensor_warn">⚠️ Nenhum sensor de água configurado. Seleccione um sensor de água na secção de sensores acima para activar esta funcionalidade.</div>
+                <div id="temp-band-no-sensor-warn" style="display:none; background: var(--bx-amber); border-left: 3px solid var(--bx-amber-border); border-radius:4px; padding:8px 12px; margin-bottom:10px; font-size:0.92em; color: var(--amber-text);" data-i18n="no_water_sensor_warn">⚠️ Nenhum sensor de água configurado. Seleccione um sensor de água na secção de sensores acima para activar esta funcionalidade.</div>
                 <p class="hint" data-i18n="temp_band_hint">Limita o PWM com base na temperatura da água (requer sensor válido)</p>
                 
                 <!-- AUTO Mode Temperature Band -->
@@ -556,13 +575,13 @@
                 </div>
                 </details><!-- /temp band -->
 
-                <details style="margin-top:16px; background:#fff8e1; border:1px solid #ffcc80; border-left:4px solid #ff9800; border-radius:6px; padding:0;">
+                <details style="margin-top:16px; background: var(--bx-amber); border: 1px solid var(--bx-amber-border); border-left: 4px solid var(--bx-amber-border); border-radius:6px; padding:0;">
                 <summary style="cursor:pointer; padding:12px 16px; font-weight:600; font-size:1.1em; user-select:none; list-style:none; display:flex; align-items:center; gap:8px;">
                     <span style="display:inline-block; transition:transform 0.2s;">▶</span>
                     <span data-i18n="thermal_protection_hw">Protecção Térmica do Hardware</span>
                 </summary>
                 <div style="padding:0 16px 16px 16px;">
-                <div id="thermal-no-sensor-warn" style="display:none; background:#fff3e0; border-left:3px solid #ff8f00; border-radius:4px; padding:8px 12px; margin-bottom:10px; font-size:0.92em; color:#5d4037;" data-i18n="no_triac_sensor_warn">⚠️ Nenhum sensor do Triac configurado. Seleccione um sensor de temperatura do Triac na secção de sensores acima.</div>
+                <div id="thermal-no-sensor-warn" style="display:none; background: var(--bx-amber); border-left: 3px solid var(--bx-amber-border); border-radius:4px; padding:8px 12px; margin-bottom:10px; font-size:0.92em; color: var(--amber-text);" data-i18n="no_triac_sensor_warn">⚠️ Nenhum sensor do Triac configurado. Seleccione um sensor de temperatura do Triac na secção de sensores acima.</div>
                 <div class="form-group">
                     <label for="triac-max-temp" data-i18n="triac_max_temp_label">Temp. Máx. Triac (°C)</label>
                     <input type="number" id="triac-max-temp" min="40" max="100" step="1" value="60">
@@ -571,13 +590,13 @@
                 </div>
                 </details><!-- /thermal protection -->
 
-                <details style="margin-top:16px; background:#f8f0ff; border:1px solid #d1b8e8; border-left:4px solid #9c27b0; border-radius:6px; padding:0;">
+                <details style="margin-top:16px; background: var(--bx-purple); border: 1px solid var(--bx-purple-border); border-left: 4px solid var(--purple); border-radius:6px; padding:0;">
                 <summary style="cursor:pointer; padding:12px 16px; font-weight:600; font-size:1.1em; user-select:none; list-style:none; display:flex; align-items:center; gap:8px;">
                     <span style="display:inline-block; transition:transform 0.2s;">▶</span>
                     <span>Detecção de Termostato Saturado</span>
                 </summary>
                 <div style="padding:0 16px 16px 16px;">
-                <p class="hint" style="margin-top:0; padding:8px 10px; background:#fff3cd; border-left:3px solid #ffc107; border-radius:4px;">
+                <p class="hint" style="margin-top:0; padding:8px 10px; background: var(--bx-warn); border-left: 3px solid var(--warn); border-radius:4px;">
                     <strong>ℹ️ Apenas para gráficos:</strong> esta funcionalidade <u>não actua sobre a potência</u> da resistência. Serve apenas para evitar registos errados no histórico/gráficos quando o termoacumulador está cheio (resistência liga mas não absorve energia, o que enviaria leituras inflacionadas para os cálculos aproximados).
                 </p>
                 <div class="form-group">
@@ -647,7 +666,7 @@
                         <p class="hint" data-i18n="excess_threshold_hint">Potência alvo da rede. +50W = exportar 50W, 0W = exportação zero, -50W = permitir 50W importação.</p>
                     </div>
                     <div class="form-group">
-                        <label for="hysteresis"><span data-i18n="hysteresis">Histerese (W)</span> <small style="color:#888" data-i18n="hysteresis_low_freq">— só modo ≤20Hz</small></label>
+                        <label for="hysteresis"><span data-i18n="hysteresis">Histerese (W)</span> <small style="color: var(--text-faint)" data-i18n="hysteresis_low_freq">— só modo ≤20Hz</small></label>
                         <input type="number" id="hysteresis" name="hysteresis_w" value="30" step="10" min="10">
                         <p class="hint" data-i18n="hysteresis_hint">Banda morta para zero-crossing (≤20Hz). No modo alta resolução (>20Hz) a banda morta é automática.</p>
                     </div>
@@ -695,10 +714,10 @@
                 <div id="pwm-channels-container">
                     <!-- Canal 0 -->
                     <details class="channel-config" data-channel="0">
-                        <summary style="cursor:pointer; display:flex; align-items:center; gap:10px; padding:10px 15px; background:#e9ecef; border-radius:6px; list-style:none; user-select:none;">
-                            <input type="checkbox" class="ch-enabled" onclick="event.stopPropagation()" style="width:22px; height:22px; accent-color:#28a745; flex-shrink:0;" checked>
+                        <summary style="cursor:pointer; display:flex; align-items:center; gap:10px; padding:10px 15px; background: var(--bx-neutral-2); border-radius:6px; list-style:none; user-select:none;">
+                            <input type="checkbox" class="ch-enabled" onclick="event.stopPropagation()" style="width:22px; height:22px; accent-color: var(--ok-solid); flex-shrink:0;" checked>
                             <span style="flex:1; font-weight:600;"><span data-i18n="channel">Canal</span> 1</span>
-                            <span class="ch-pin" style="font-size:0.8em; color:#6c757d; background:#fff; padding:2px 8px; border-radius:4px; font-family:monospace;">GPIO 25</span>
+                            <span class="ch-pin" style="font-size:0.8em; color: var(--text-muted); background: var(--bx-chip); padding:2px 8px; border-radius:4px; font-family:monospace;">GPIO 25</span>
                         </summary>
                         <div class="channel-fields" style="padding:15px;">
                             <div class="form-row">
@@ -763,7 +782,7 @@
                                     <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
                                         <label data-i18n="ch_boost_duration_label" style="margin:0;white-space:nowrap">Duração (min, 0=∞)</label>
                                         <input type="number" class="ch-boost-duration" min="0" max="9999" value="0" style="width:70px">
-                                        <span class="ch-boost-remaining" style="color:#4caf50;font-size:0.9em;margin-left:4px"></span>
+                                        <span class="ch-boost-remaining" style="color: var(--ok);font-size:0.9em;margin-left:4px"></span>
                                     </div>
                                 </div>
                                 <div class="form-group ch-mode-auto-range-row" style="display:none;flex-direction:column">
@@ -774,7 +793,7 @@
                                         <span>%</span>
                                     </div>
                                     <div style="display:flex;align-items:center;gap:8px;margin-top:4px">
-                                        <label data-i18n="ch_auto_min_label" style="font-size:0.85em;color:#aaa;margin:0;white-space:nowrap">Mínimo:</label>
+                                        <label data-i18n="ch_auto_min_label" style="font-size:0.85em;color: var(--text-faint);margin:0;white-space:nowrap">Mínimo:</label>
                                         <input type="number" class="ch-auto-min-duty" min="0" max="100" value="0" style="width:60px">
                                         <span>%</span>
                                     </div>
@@ -866,10 +885,10 @@
 
                     <!-- Canal 1 -->
                     <details class="channel-config" data-channel="1">
-                        <summary style="cursor:pointer; display:flex; align-items:center; gap:10px; padding:10px 15px; background:#e9ecef; border-radius:6px; list-style:none; user-select:none;">
-                            <input type="checkbox" class="ch-enabled" onclick="event.stopPropagation()" style="width:22px; height:22px; accent-color:#28a745; flex-shrink:0;">
+                        <summary style="cursor:pointer; display:flex; align-items:center; gap:10px; padding:10px 15px; background: var(--bx-neutral-2); border-radius:6px; list-style:none; user-select:none;">
+                            <input type="checkbox" class="ch-enabled" onclick="event.stopPropagation()" style="width:22px; height:22px; accent-color: var(--ok-solid); flex-shrink:0;">
                             <span style="flex:1; font-weight:600;"><span data-i18n="channel">Canal</span> 2</span>
-                            <span class="ch-pin" style="font-size:0.8em; color:#6c757d; background:#fff; padding:2px 8px; border-radius:4px; font-family:monospace;">GPIO 26</span>
+                            <span class="ch-pin" style="font-size:0.8em; color: var(--text-muted); background: var(--bx-chip); padding:2px 8px; border-radius:4px; font-family:monospace;">GPIO 26</span>
                         </summary>
                         <div class="channel-fields" style="padding:15px;">
                             <div class="form-row">
@@ -933,7 +952,7 @@
                                     <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
                                         <label data-i18n="ch_boost_duration_label" style="margin:0;white-space:nowrap">Duração (min, 0=∞)</label>
                                         <input type="number" class="ch-boost-duration" min="0" max="9999" value="0" style="width:70px">
-                                        <span class="ch-boost-remaining" style="color:#4caf50;font-size:0.9em;margin-left:4px"></span>
+                                        <span class="ch-boost-remaining" style="color: var(--ok);font-size:0.9em;margin-left:4px"></span>
                                     </div>
                                 </div>
                                 <div class="form-group ch-mode-auto-range-row" style="display:none;flex-direction:column">
@@ -944,7 +963,7 @@
                                         <span>%</span>
                                     </div>
                                     <div style="display:flex;align-items:center;gap:8px;margin-top:4px">
-                                        <label data-i18n="ch_auto_min_label" style="font-size:0.85em;color:#aaa;margin:0;white-space:nowrap">Mínimo:</label>
+                                        <label data-i18n="ch_auto_min_label" style="font-size:0.85em;color: var(--text-faint);margin:0;white-space:nowrap">Mínimo:</label>
                                         <input type="number" class="ch-auto-min-duty" min="0" max="100" value="0" style="width:60px">
                                         <span>%</span>
                                     </div>
@@ -1036,10 +1055,10 @@
 
                     <!-- Canal 2 -->
                     <details class="channel-config" data-channel="2">
-                        <summary style="cursor:pointer; display:flex; align-items:center; gap:10px; padding:10px 15px; background:#e9ecef; border-radius:6px; list-style:none; user-select:none;">
-                            <input type="checkbox" class="ch-enabled" onclick="event.stopPropagation()" style="width:22px; height:22px; accent-color:#28a745; flex-shrink:0;">
+                        <summary style="cursor:pointer; display:flex; align-items:center; gap:10px; padding:10px 15px; background: var(--bx-neutral-2); border-radius:6px; list-style:none; user-select:none;">
+                            <input type="checkbox" class="ch-enabled" onclick="event.stopPropagation()" style="width:22px; height:22px; accent-color: var(--ok-solid); flex-shrink:0;">
                             <span style="flex:1; font-weight:600;"><span data-i18n="channel">Canal</span> 3</span>
-                            <span class="ch-pin" style="font-size:0.8em; color:#6c757d; background:#fff; padding:2px 8px; border-radius:4px; font-family:monospace;">GPIO 33</span>
+                            <span class="ch-pin" style="font-size:0.8em; color: var(--text-muted); background: var(--bx-chip); padding:2px 8px; border-radius:4px; font-family:monospace;">GPIO 33</span>
                         </summary>
                         <div class="channel-fields" style="padding:15px;">
                             <div class="form-row">
@@ -1103,7 +1122,7 @@
                                     <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
                                         <label data-i18n="ch_boost_duration_label" style="margin:0;white-space:nowrap">Duração (min, 0=∞)</label>
                                         <input type="number" class="ch-boost-duration" min="0" max="9999" value="0" style="width:70px">
-                                        <span class="ch-boost-remaining" style="color:#4caf50;font-size:0.9em;margin-left:4px"></span>
+                                        <span class="ch-boost-remaining" style="color: var(--ok);font-size:0.9em;margin-left:4px"></span>
                                     </div>
                                 </div>
                                 <div class="form-group ch-mode-auto-range-row" style="display:none;flex-direction:column">
@@ -1114,7 +1133,7 @@
                                         <span>%</span>
                                     </div>
                                     <div style="display:flex;align-items:center;gap:8px;margin-top:4px">
-                                        <label data-i18n="ch_auto_min_label" style="font-size:0.85em;color:#aaa;margin:0;white-space:nowrap">Mínimo:</label>
+                                        <label data-i18n="ch_auto_min_label" style="font-size:0.85em;color: var(--text-faint);margin:0;white-space:nowrap">Mínimo:</label>
                                         <input type="number" class="ch-auto-min-duty" min="0" max="100" value="0" style="width:60px">
                                         <span>%</span>
                                     </div>
@@ -1206,10 +1225,10 @@
 
                     <!-- Canal 3 -->
                     <details class="channel-config" data-channel="3">
-                        <summary style="cursor:pointer; display:flex; align-items:center; gap:10px; padding:10px 15px; background:#e9ecef; border-radius:6px; list-style:none; user-select:none;">
-                            <input type="checkbox" class="ch-enabled" onclick="event.stopPropagation()" style="width:22px; height:22px; accent-color:#28a745; flex-shrink:0;">
+                        <summary style="cursor:pointer; display:flex; align-items:center; gap:10px; padding:10px 15px; background: var(--bx-neutral-2); border-radius:6px; list-style:none; user-select:none;">
+                            <input type="checkbox" class="ch-enabled" onclick="event.stopPropagation()" style="width:22px; height:22px; accent-color: var(--ok-solid); flex-shrink:0;">
                             <span style="flex:1; font-weight:600;"><span data-i18n="channel">Canal</span> 4</span>
-                            <span class="ch-pin" style="font-size:0.8em; color:#6c757d; background:#fff; padding:2px 8px; border-radius:4px; font-family:monospace;">GPIO 5</span>
+                            <span class="ch-pin" style="font-size:0.8em; color: var(--text-muted); background: var(--bx-chip); padding:2px 8px; border-radius:4px; font-family:monospace;">GPIO 5</span>
                         </summary>
                         <div class="channel-fields" style="padding:15px;">
                             <div class="form-row">
@@ -1273,7 +1292,7 @@
                                     <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
                                         <label data-i18n="ch_boost_duration_label" style="margin:0;white-space:nowrap">Duração (min, 0=∞)</label>
                                         <input type="number" class="ch-boost-duration" min="0" max="9999" value="0" style="width:70px">
-                                        <span class="ch-boost-remaining" style="color:#4caf50;font-size:0.9em;margin-left:4px"></span>
+                                        <span class="ch-boost-remaining" style="color: var(--ok);font-size:0.9em;margin-left:4px"></span>
                                     </div>
                                 </div>
                                 <div class="form-group ch-mode-auto-range-row" style="display:none;flex-direction:column">
@@ -1284,7 +1303,7 @@
                                         <span>%</span>
                                     </div>
                                     <div style="display:flex;align-items:center;gap:8px;margin-top:4px">
-                                        <label data-i18n="ch_auto_min_label" style="font-size:0.85em;color:#aaa;margin:0;white-space:nowrap">Mínimo:</label>
+                                        <label data-i18n="ch_auto_min_label" style="font-size:0.85em;color: var(--text-faint);margin:0;white-space:nowrap">Mínimo:</label>
                                         <input type="number" class="ch-auto-min-duty" min="0" max="100" value="0" style="width:60px">
                                         <span>%</span>
                                     </div>
@@ -1393,8 +1412,8 @@
                             <span data-i18n="battery_priority">Modo Prioridade Bateria</span>
                         </label>
                         <p class="hint" data-i18n="battery_priority_hint">Apenas desvia excesso para a rede. Pára se a bateria começar a descarregar. (Requer inversor com dados de bateria)</p>
-                        <div style="background:#fff3e0; border-left:4px solid #e65100; border-radius:4px; padding:10px 14px; margin-top:8px; font-size:0.93em; color:#4e342e;">
-                            ⚠️ <strong data-i18n="battery_schedule_warning_title">Atenção — sistemas com bateria:</strong> <span data-i18n="battery_schedule_warning_text">Quando o <em>Modo Prioridade Bateria</em> está ativo e a bateria entra em descarga, o diverter pára completamente — <strong>incluindo o aquecimento por Temperatura Mínima de Segurança</strong>. Para aquecer à noite com energia de rede ou bateria, configure um <strong>Agendamento Manual</strong> com controlo por banda de temperatura (temp. mínima e máxima ativadas): o agendamento atua independentemente do solar e garante que a água mantém a temperatura desejada no período configurado.</span>
+                        <div style="background: var(--bx-amber); border-left: 4px solid var(--bx-amber-border); border-radius:4px; padding:10px 14px; margin-top:8px; font-size:0.93em; color: var(--amber-text);">
+                            ⚠️ <strong data-i18n="battery_schedule_warning_title">Atenção — sistemas com bateria:</strong> <span data-i18n="battery_schedule_warning_text">Quando o <em>Modo Prioridade Bateria</em> está ativo e a bateria entra em descarga, o diverter pára — <strong>EXCETO o aquecimento por Temperatura Mínima de Segurança</strong> quando a opção "Sobrepõe-se às proteções de bateria" está ativa (default ON). Para aquecer à noite com energia de rede ou bateria, mantenha essa opção ativa ou configure um <strong>Agendamento Manual</strong> com controlo por banda de temperatura (temp. mínima e máxima ativadas): o agendamento atua independentemente do solar e garante que a água mantém a temperatura desejada no período configurado.</span>
                         </div>
                     </div>
                     <div class="form-group" id="battery_threshold_group">
@@ -1416,7 +1435,7 @@
 
             <section class="card">
                 <h2 data-i18n="manual_schedules">Agendamentos Manuais</h2>
-                <div style="background:#fff8e1; border-left:4px solid #ff8f00; border-radius:4px; padding:10px 14px; margin-bottom:14px; font-size:0.93em; color:#5d4037;">
+                <div style="background: var(--bx-amber); border-left: 4px solid var(--bx-amber-border); border-radius:4px; padding:10px 14px; margin-bottom:14px; font-size:0.93em; color: var(--amber-text);">
                     ⚠️ <strong data-i18n="sched_priority_title">Prioridade dos agendamentos:</strong> <span data-i18n="sched_priority_text">Um agendamento ativo tem prioridade total sobre o controlo automático e sobre a <em>Temperatura Mínima de Segurança</em>. Com sensor ativado, o sistema usa controlo por banda de temperatura: aquece ao PWM configurado quando T &lt; temp. mín., mantém entre mín. e máx., e para quando T ≥ temp. máx.</span>
                 </div>
                 <form id="schedules-form" onsubmit="event.preventDefault(); saveSystemConfig();">
@@ -1456,14 +1475,14 @@
                                 <span class="sched-icon">💡</span>
                                 <label><input type="checkbox" id="sched_0_use_temp"> <span data-i18n="sched_use_temp">Usar sensor temp.</span></label>
                             </div>
-                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.80em; color: #e67e00; margin-top: -3px; margin-bottom: 3px;">
+                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.80em; color: var(--amber-text); margin-top: -3px; margin-bottom: 3px;">
                                 <span data-i18n="sched_temp_warning">⚠️ Certifique-se que o sensor está configurado no canal correspondente. Sem sensor, a banda de temperatura não terá efeito.</span>
                             </div>
                             <div class="sched-line">
                                 <span class="sched-icon">🔄</span>
                                 <label><input type="checkbox" id="sched_0_use_auto_tmax" name="sched_0_use_auto_tmax"> <span data-i18n="sched_use_auto_tmax">Usar AUTO ao atingir temp. máx.</span></label>
                             </div>
-                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.75em; color: #666; margin-top: -3px; margin-bottom: 3px;">
+                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.75em; color: var(--text-muted); margin-top: -3px; margin-bottom: 3px;">
                                 <span data-i18n="sched_auto_hint">ℹ️ Histerese de 0.5°C. Para usar só agendamentos: modo MANUAL duty 0%.</span>
                             </div>
                             <div class="sched-line">
@@ -1511,14 +1530,14 @@
                                 <span class="sched-icon">💡</span>
                                 <label><input type="checkbox" id="sched_1_use_temp"> <span data-i18n="sched_use_temp">Usar sensor temp.</span></label>
                             </div>
-                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.80em; color: #e67e00; margin-top: -3px; margin-bottom: 3px;">
+                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.80em; color: var(--amber-text); margin-top: -3px; margin-bottom: 3px;">
                                 <span data-i18n="sched_temp_warning">⚠️ Certifique-se que o sensor está configurado no canal correspondente. Sem sensor, a banda de temperatura não terá efeito.</span>
                             </div>
                             <div class="sched-line">
                                 <span class="sched-icon">🔄</span>
                                 <label><input type="checkbox" id="sched_1_use_auto_tmax" name="sched_1_use_auto_tmax"> <span data-i18n="sched_use_auto_tmax">Usar AUTO ao atingir temp. máx.</span></label>
                             </div>
-                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.75em; color: #666; margin-top: -3px; margin-bottom: 3px;">
+                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.75em; color: var(--text-muted); margin-top: -3px; margin-bottom: 3px;">
                                 <span data-i18n="sched_auto_hint">ℹ️ Histerese de 0.5°C. Para usar só agendamentos: modo MANUAL duty 0%.</span>
                             </div>
                             <div class="sched-line">
@@ -1566,14 +1585,14 @@
                                 <span class="sched-icon">💡</span>
                                 <label><input type="checkbox" id="sched_2_use_temp"> <span data-i18n="sched_use_temp">Usar sensor temp.</span></label>
                             </div>
-                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.80em; color: #e67e00; margin-top: -3px; margin-bottom: 3px;">
+                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.80em; color: var(--amber-text); margin-top: -3px; margin-bottom: 3px;">
                                 <span data-i18n="sched_temp_warning">⚠️ Certifique-se que o sensor está configurado no canal correspondente. Sem sensor, a banda de temperatura não terá efeito.</span>
                             </div>
                             <div class="sched-line">
                                 <span class="sched-icon">🔄</span>
                                 <label><input type="checkbox" id="sched_2_use_auto_tmax" name="sched_2_use_auto_tmax"> <span data-i18n="sched_use_auto_tmax">Usar AUTO ao atingir temp. máx.</span></label>
                             </div>
-                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.75em; color: #666; margin-top: -3px; margin-bottom: 3px;">
+                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.75em; color: var(--text-muted); margin-top: -3px; margin-bottom: 3px;">
                                 <span data-i18n="sched_auto_hint">ℹ️ Histerese de 0.5°C. Para usar só agendamentos: modo MANUAL duty 0%.</span>
                             </div>
                             <div class="sched-line">
@@ -1621,14 +1640,14 @@
                                 <span class="sched-icon">💡</span>
                                 <label><input type="checkbox" id="sched_3_use_temp"> <span data-i18n="sched_use_temp">Usar sensor temp.</span></label>
                             </div>
-                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.80em; color: #e67e00; margin-top: -3px; margin-bottom: 3px;">
+                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.80em; color: var(--amber-text); margin-top: -3px; margin-bottom: 3px;">
                                 <span data-i18n="sched_temp_warning">⚠️ Certifique-se que o sensor está configurado no canal correspondente. Sem sensor, a banda de temperatura não terá efeito.</span>
                             </div>
                             <div class="sched-line">
                                 <span class="sched-icon">🔄</span>
                                 <label><input type="checkbox" id="sched_3_use_auto_tmax" name="sched_3_use_auto_tmax"> <span data-i18n="sched_use_auto_tmax">Usar AUTO ao atingir temp. máx.</span></label>
                             </div>
-                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.75em; color: #666; margin-top: -3px; margin-bottom: 3px;">
+                            <div class="sched-hint" style="margin-left: 30px; font-size: 0.75em; color: var(--text-muted); margin-top: -3px; margin-bottom: 3px;">
                                 <span data-i18n="sched_auto_hint">ℹ️ Histerese de 0.5°C. Para usar só agendamentos: modo MANUAL duty 0%.</span>
                             </div>
                             <div class="sched-line">
@@ -1648,7 +1667,7 @@
             <!-- Tariff Configuration (PRO) -->
             <section class="card" id="tariff-section">
                 <h2 data-i18n="tariff_schedule_title">🕐 Tarifário Horário</h2>
-                <div style="background:#fff8e1; border-left:4px solid #ff8f00; border-radius:4px; padding:10px 14px; margin-bottom:14px; font-size:0.93em; color:#5d4037;">
+                <div style="background: var(--bx-amber); border-left: 4px solid var(--bx-amber-border); border-radius:4px; padding:10px 14px; margin-bottom:14px; font-size:0.93em; color: var(--amber-text);">
                     ⚠️ <strong>Interacção com Temperatura Mínima de Segurança:</strong> O tarifário tem prioridade sobre o controlo automático. Se o <em>Forçar aquecimento no Vazio/Super Vazio</em> estiver activo com um PWM baixo e a temperatura da água estiver abaixo do mínimo de segurança, o sistema aquece ao PWM do tarifário. Configure o PWM dos períodos Vazio/Super Vazio ≥ PWM de segurança, se pretender garantir o mínimo de temperatura nesses períodos.
                 </div>
                 <div class="form-group">
@@ -1815,17 +1834,26 @@
                         <span id="badge-testing" class="status-badge testing" style="display:none;">⚠️ TESTING</span>
                     </div>
 
-                    <div id="source-fields" style="border-top: 1px solid #eee; padding-top: 20px;">
+                    <div id="source-fields" style="border-top: 1px solid var(--border); padding-top: 20px;">
                         <div class="form-group">
                             <label for="source_ip">Endereço IP</label>
                             <input type="text" id="source_ip" name="ip" placeholder="192.168.1.55">
+                        </div>
+                        <div id="group-sems-plant" style="display:none; background: var(--bx-info); padding:12px; margin-top:10px; border-left: 3px solid var(--info); border-radius:4px;">
+                            <h4 style="margin:0 0 10px 0; font-size:1rem; color: var(--info);">☁️ GoodWe SEMS Portal (Nuvem)</h4>
+                            <p class="hint" style="margin-top:0;">Esta fonte lê os dados através da nuvem SEMS Portal (a mesma conta da app GoodWe). O inversor envia para a nuvem a cada ~3-5 min — os valores têm essa idade máxima. O login é feito com a conta SEMS acima.</p>
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label for="sems_plant_id" data-i18n="sems_plant_id">ID da Central (powerStationId)</label>
+                                <input type="text" id="sems_plant_id" name="sems_plant_id" placeholder="ex: 12345678-90ab-cdef-1234-567890abcdef">
+                                <p class="hint" style="margin-top:4px;">Visível na app GoodWe (detalhes da central) ou no URL do portal SEMS. Ex: /PowerStation/PowerStatus?id=<strong>XXXX</strong></p>
+                            </div>
                         </div>
                         <div class="form-group" id="group-source-port" style="display:none">
                             <label for="source_port">Porta</label>
                             <input type="number" id="source_port" name="port" value="502">
                         </div>
-                        <div id="group-source-auth" style="display:none; background:#fff8e1; padding:12px; margin-top:10px; border-left:3px solid #fb8c00; border-radius:4px;">
-                            <h4 style="margin:0 0 10px 0; font-size:1rem; color:#bf360c;" data-i18n="source_auth_title">Autenticação</h4>
+                        <div id="group-source-auth" style="display:none; background: var(--bx-amber); padding:12px; margin-top:10px; border-left: 3px solid var(--bx-amber-border); border-radius:4px;">
+                            <h4 style="margin:0 0 10px 0; font-size:1rem; color: var(--amber-text);" data-i18n="source_auth_title">Autenticação</h4>
                             <div class="form-group" style="margin-bottom:10px;">
                                 <label for="source_username" data-i18n="username">Utilizador</label>
                                 <input type="text" id="source_username" name="source_username" placeholder="admin">
@@ -1842,11 +1870,26 @@
                         <div class="form-group" id="group-source-id" style="display:none">
                             <label for="modbus_id">Modbus ID (Slave)</label>
                             <input type="number" id="modbus_id" name="modbus_id" value="1">
-                            <p class="hint" id="sigenergy-id-hint" style="display:none; color:#1976d2;">💡 Sigenergy normalmente usa ID 1, 100 ou 247</p>
+                            <p class="hint" id="sigenergy-id-hint" style="display:none; color: var(--info);">💡 Sigenergy normalmente usa ID 1, 100 ou 247</p>
+                        </div>
+
+                        <!-- Logger Solarman V5 (Deye/Sunsynk, Sofar via LSW-3 — porta 8899) -->
+                        <div id="group-solarman-v5" style="display:none; background: var(--bx-info); padding:12px; margin-top:10px; border-left: 3px solid var(--info); border-radius:4px;">
+                            <h4 style="margin:0 0 10px 0; font-size:1rem; color: var(--info);">📡 Logger Solarman (protocolo V5)</h4>
+                            <p class="hint" style="margin-top:0;">Este inversor comunica através do datalogger Solarman (porta 8899), que NÃO aceita Modbus TCP puro. É necessário o protocolo V5 do logger.</p>
+                            <div class="form-group checkbox" style="margin-bottom:8px;">
+                                <input type="checkbox" id="use_solarman_v5" name="use_solarman_v5">
+                                <label for="use_solarman_v5">Usar protocolo Solarman V5 (logger WiFi)</label>
+                            </div>
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label for="logger_sn">Nº de Série do LOGGER (não do inversor)</label>
+                                <input type="number" id="logger_sn" name="logger_sn" placeholder="ex: 1723456789">
+                                <p class="hint" style="margin-top:4px;">SN do datalogger — visível na app Solarman (informação do dispositivo) ou na página web do logger (admin/admin). O Modbus ID acima fica a <strong>1</strong> (endereço do inversor no barramento RS-485).</p>
+                            </div>
                         </div>
                         
                         <!-- Advanced Modbus Fields (visível apenas para genérico/custom) -->
-                        <div id="group-modbus-advanced" style="display:none; background:#f9f9f9; padding:10px; margin-top:10px; border-left:3px solid #007bff;">
+                        <div id="group-modbus-advanced" style="display:none; background: var(--bx-neutral); padding:10px; margin-top:10px; border-left: 3px solid var(--info);">
                             <h4 data-i18n="modbus_advanced_title">Mapeamento Modbus Avançado</h4>
                             <div class="form-group">
                                 <label for="grid_reg" data-i18n="modbus_grid_reg">Registo Grid Power (Addr)</label>
@@ -1875,7 +1918,7 @@
                                     <option value="1" data-i18n="phase_single">Monofásico (1 fase) — L1 apenas</option>
                                     <option value="3" data-i18n="phase_triple">Trifásico (3 fases) — L1+L2+L3</option>
                                 </select>
-                                <small style="color:#666; display:block; margin-top:4px;" data-i18n="phase_triple_hint">Trifásico soma automaticamente as 3 fases da rede e do consumo casa.</small>
+                                <small style="color: var(--text-muted); display:block; margin-top:4px;" data-i18n="phase_triple_hint">Trifásico soma automaticamente as 3 fases da rede e do consumo casa.</small>
                             </div>
                             <div class="form-group">
                                 <label for="scale_factor" data-i18n="scale_factor_label">Factor de Escala</label>
@@ -1897,7 +1940,7 @@
                                 <input type="checkbox" id="soc_scale_10" name="soc_scale_10" checked>
                                 <label for="soc_scale_10" data-i18n="soc_scale10">SOC dividido por 10 (0-1000 = 0-100%)</label>
                             </div>
-                            <p class="hint" style="font-size:0.85em; color:#666; margin-top:5px;">
+                            <p class="hint" style="font-size:0.85em; color: var(--text-muted); margin-top:5px;">
                                 Holding Registers (FC3) = registos 4xxxx<br>
                                 Input Registers (FC4) = registos 3xxxx<br>
                                 32-bit: lê 2 registos consecutivos | 16-bit: lê 1 registo<br>
@@ -1906,8 +1949,8 @@
                         </div>
 
                         <!-- MQTT Source (visível só para fontes MQTT) -->
-                        <div id="group-source-mqtt" style="display:none; background:#e3f2fd; padding:12px; margin-top:10px; border-left:3px solid #1976d2; border-radius:4px;">
-                            <h4 style="margin:0 0 10px 0; font-size:1rem; color:#0d47a1;">📡 Configuração MQTT (Fonte de Dados)</h4>
+                        <div id="group-source-mqtt" style="display:none; background: var(--bx-info); padding:12px; margin-top:10px; border-left: 3px solid var(--info); border-radius:4px;">
+                            <h4 style="margin:0 0 10px 0; font-size:1rem; color: var(--info);">📡 Configuração MQTT (Fonte de Dados)</h4>
                             <p class="hint" style="margin-top:0;">Subscreve tópicos MQTT publicados por outro sistema (ex: Home Assistant, Node-RED). Os campos aceitam JSON simples (ex: <code>123.4</code>) ou JSON estruturado (ex: <code>{"value":123.4}</code> — neste caso é extraído o primeiro número).</p>
                             <div class="form-group" style="margin-bottom:8px;">
                                 <label for="src_mqtt_broker">Broker (IP/host)</label>
@@ -1929,9 +1972,9 @@
                                 </div>
                             </div>
                             <div class="form-group" style="margin-bottom:8px;">
-                                <label for="src_mqtt_topic_grid">Tópico Grid Power (W) <span style="color:#c62828;">*obrigatório</span></label>
+                                <label for="src_mqtt_topic_grid">Tópico Grid Power (W) <span style="color: var(--danger);">*obrigatório</span></label>
                                 <input type="text" id="src_mqtt_topic_grid" placeholder="ex: home/grid/power">
-                                <small style="color:#666;">Positivo=importar, negativo=exportar.</small>
+                                <small style="color: var(--text-muted);">Positivo=importar, negativo=exportar.</small>
                             </div>
                             <div class="form-group" style="margin-bottom:8px;">
                                 <label for="src_mqtt_topic_solar">Tópico Solar/PV Power (W) — opcional</label>
@@ -1940,7 +1983,7 @@
                             <div class="form-group" style="margin-bottom:8px;">
                                 <label for="src_mqtt_topic_battery">Tópico Battery Power (W) — opcional</label>
                                 <input type="text" id="src_mqtt_topic_battery" placeholder="ex: home/battery/power">
-                                <small style="color:#666;">Positivo=carregar, negativo=descarregar.</small>
+                                <small style="color: var(--text-muted);">Positivo=carregar, negativo=descarregar.</small>
                             </div>
                             <div class="form-group" style="margin-bottom:0;">
                                 <label for="src_mqtt_topic_soc">Tópico Battery SOC (%) — opcional</label>
@@ -1948,13 +1991,13 @@
                             </div>
                         </div>
 
-                        <div style="margin-top: 15px; background: #fff8e1; padding: 10px; border-radius: 4px; font-size: 0.85em; color: #856404;" id="source-hint">
+                        <div style="margin-top: 15px; background: var(--bx-amber); padding: 10px; border-radius: 4px; font-size: 0.85em; color: var(--warn);" id="source-hint">
                             Selecione uma marca e modelo para ver instruções.
                         </div>
                     </div>
                     
                     <!-- Shelly 3EM Phase Configuration (shows only for Shelly 3EM) -->
-                    <div id="group-shelly-3em-phase" style="display:none; border-top: 1px solid #eee; padding-top: 20px; margin-top: 15px;">
+                    <div id="group-shelly-3em-phase" style="display:none; border-top: 1px solid var(--border); padding-top: 20px; margin-top: 15px;">
                         <h4 style="margin-bottom: 15px;" data-i18n="shelly3em_title">⚡ Configuração de Fases (Shelly 3EM)</h4>
                         
                         <div class="form-group">
@@ -1966,7 +2009,7 @@
                                 <option value="3" data-i18n="shelly3em_opt_l3">Fase L3 apenas</option>
                                 <option value="4" data-i18n="shelly3em_opt_avg">MÉDIA das 3 fases</option>
                             </select>
-                            <p class="hint" style="margin-top: 5px; font-size: 0.85em; color: #666;">
+                            <p class="hint" style="margin-top: 5px; font-size: 0.85em; color: var(--text-muted);">
                                 TOTAL: O que o contador vê (soma entre fases, ideal para PT).<br>
                                 Fase única: Para instalações monofásicas ou leitura conservadora.
                             </p>
@@ -1977,8 +2020,8 @@
                             <label for="shelly_3em_phase_protection" data-i18n="shelly3em_phase_prot">Ativar Proteção de Fase do Diverter</label>
                         </div>
                         
-                        <div id="group-diverter-phase-config" style="display:none; background:#fff3cd; padding:12px; margin-top:10px; border-left:3px solid #ffc107; border-radius:4px;">
-                            <p style="margin: 0 0 10px 0; font-size: 0.9em; color: #856404;">
+                        <div id="group-diverter-phase-config" style="display:none; background: var(--bx-warn); padding:12px; margin-top:10px; border-left: 3px solid var(--warn); border-radius:4px;">
+                            <p style="margin: 0 0 10px 0; font-size: 0.9em; color: var(--warn);">
                                 ⚠️ <strong data-i18n="shelly3em_prot_warning">Proteção de Fase: Limita a potência do diverter para não sobrecarregar a fase onde está ligado.</strong>
                             </p>
                             <div class="form-group">
@@ -1992,7 +2035,7 @@
                             <div class="form-group">
                                 <label for="shelly_3em_diverter_phase_max_w" data-i18n="shelly3em_phase_max">Potência Máxima na Fase (W)</label>
                                 <input type="number" id="shelly_3em_diverter_phase_max_w" name="shelly_3em_diverter_phase_max_w" value="3680" min="100" max="7000" step="10">
-                                <p class="hint" style="margin-top: 5px; font-size: 0.85em; color: #666;">
+                                <p class="hint" style="margin-top: 5px; font-size: 0.85em; color: var(--text-muted);">
                                     Ex: 16A × 230V = 3680W | 20A × 230V = 4600W | 25A × 230V = 5750W
                                 </p>
                             </div>
@@ -2000,7 +2043,7 @@
                     </div>
                     
                     <!-- Shelly Pro 3EM Phase Configuration (shows only for Shelly Pro 3EM Gen2/Gen3) -->
-                    <div id="group-shelly-pro-3em-phase" style="display:none; border-top: 1px solid #eee; padding-top: 20px; margin-top: 15px;">
+                    <div id="group-shelly-pro-3em-phase" style="display:none; border-top: 1px solid var(--border); padding-top: 20px; margin-top: 15px;">
                         <h4 style="margin-bottom: 15px;">⚡ Configuração de Fases (Shelly Pro 3EM Gen2/Gen3)</h4>
                         
                         <div class="form-group">
@@ -2012,7 +2055,7 @@
                                 <option value="3" data-i18n="shelly3em_opt_l3">Fase L3 apenas</option>
                                 <option value="4" data-i18n="shelly3em_opt_avg">MÉDIA das 3 fases</option>
                             </select>
-                            <p class="hint" style="margin-top: 5px; font-size: 0.85em; color: #666;">
+                            <p class="hint" style="margin-top: 5px; font-size: 0.85em; color: var(--text-muted);">
                                 TOTAL: O que o contador vê (soma entre fases, ideal para PT).<br>
                                 Fase única: Para instalações monofásicas ou leitura conservadora.
                             </p>
@@ -2023,8 +2066,8 @@
                             <label for="shelly_pro_3em_phase_protection" data-i18n="shelly3em_phase_prot">Ativar Proteção de Fase do Diverter</label>
                         </div>
                         
-                        <div id="group-pro-diverter-phase-config" style="display:none; background:#fff3cd; padding:12px; margin-top:10px; border-left:3px solid #ffc107; border-radius:4px;">
-                            <p style="margin: 0 0 10px 0; font-size: 0.9em; color: #856404;">
+                        <div id="group-pro-diverter-phase-config" style="display:none; background: var(--bx-warn); padding:12px; margin-top:10px; border-left: 3px solid var(--warn); border-radius:4px;">
+                            <p style="margin: 0 0 10px 0; font-size: 0.9em; color: var(--warn);">
                                 ⚠️ <strong data-i18n="shelly3em_prot_warning">Proteção de Fase: Limita a potência do diverter para não sobrecarregar a fase onde está ligado.</strong>
                             </p>
                             <div class="form-group">
@@ -2038,7 +2081,7 @@
                             <div class="form-group">
                                 <label for="shelly_pro_3em_diverter_phase_max_w" data-i18n="shelly3em_phase_max">Potência Máxima na Fase (W)</label>
                                 <input type="number" id="shelly_pro_3em_diverter_phase_max_w" name="shelly_pro_3em_diverter_phase_max_w" value="3680" min="100" max="7000" step="10">
-                                <p class="hint" style="margin-top: 5px; font-size: 0.85em; color: #666;">
+                                <p class="hint" style="margin-top: 5px; font-size: 0.85em; color: var(--text-muted);">
                                     Ex: 16A × 230V = 3680W | 20A × 230V = 4600W | 25A × 230V = 5750W
                                 </p>
                             </div>
@@ -2052,14 +2095,14 @@
             <!-- PV SECONDARY SOURCES (PRO) - Up to 2 additional PV readers -->
             <section class="card" id="pv-sources-section" data-pro="true">
                 <h2>☀️ Leitores PV Adicionais (PRO)</h2>
-                <p style="margin-bottom: 15px; color: #666;">
+                <p style="margin-bottom: 15px; color: var(--text-muted);">
                     Configure até 2 dispositivos secundários para leitura de produção fotovoltaica.
                     Quando ativos, a soma das leituras PV destes dispositivos substitui o valor PV do dispositivo principal.
                     Útil para painéis adicionais ou strings independentes não vistos pelo inversor principal.
                 </p>
 
                 <!-- PV Source 1 -->
-                <details style="border: 1px solid #ddd; border-radius: 6px; margin-bottom: 12px; padding: 8px 12px;">
+                <details style="border: 1px solid var(--border-strong); border-radius: 6px; margin-bottom: 12px; padding: 8px 12px;">
                     <summary style="cursor: pointer; font-weight: bold; padding: 6px 0;">
                         ☀️ Dispositivo PV Secundário #1
                     </summary>
@@ -2090,7 +2133,7 @@
                             <label for="pv1_source_port">Porta</label>
                             <input type="number" id="pv1_source_port" value="502">
                         </div>
-                        <div class="form-group" id="pv1-group-source-auth" style="display:none; background:#fff8e1; padding:12px; border-left:3px solid #fb8c00; border-radius:4px;">
+                        <div class="form-group" id="pv1-group-source-auth" style="display:none; background: var(--bx-amber); padding:12px; border-left: 3px solid var(--bx-amber-border); border-radius:4px;">
                             <h4 style="margin:0 0 10px 0; font-size:1rem;">Autenticação</h4>
                             <div class="form-group" style="margin-bottom:8px;">
                                 <label for="pv1_source_username">Utilizador</label>
@@ -2105,7 +2148,7 @@
                             <label for="pv1_modbus_id">Modbus ID</label>
                             <input type="number" id="pv1_modbus_id" value="1">
                         </div>
-                        <div id="pv1-group-modbus-advanced" style="display:none; background:#f9f9f9; padding:10px; border-left:3px solid #007bff;">
+                        <div id="pv1-group-modbus-advanced" style="display:none; background: var(--bx-neutral); padding:10px; border-left: 3px solid var(--info);">
                             <h4>Mapeamento PV (Modbus)</h4>
                             <div class="form-group">
                                 <label for="pv1_pv_reg">Registo PV Power</label>
@@ -2130,7 +2173,7 @@
                 </details>
 
                 <!-- PV Source 2 -->
-                <details style="border: 1px solid #ddd; border-radius: 6px; margin-bottom: 12px; padding: 8px 12px;">
+                <details style="border: 1px solid var(--border-strong); border-radius: 6px; margin-bottom: 12px; padding: 8px 12px;">
                     <summary style="cursor: pointer; font-weight: bold; padding: 6px 0;">
                         ☀️ Dispositivo PV Secundário #2
                     </summary>
@@ -2161,7 +2204,7 @@
                             <label for="pv2_source_port">Porta</label>
                             <input type="number" id="pv2_source_port" value="502">
                         </div>
-                        <div class="form-group" id="pv2-group-source-auth" style="display:none; background:#fff8e1; padding:12px; border-left:3px solid #fb8c00; border-radius:4px;">
+                        <div class="form-group" id="pv2-group-source-auth" style="display:none; background: var(--bx-amber); padding:12px; border-left: 3px solid var(--bx-amber-border); border-radius:4px;">
                             <h4 style="margin:0 0 10px 0; font-size:1rem;">Autenticação</h4>
                             <div class="form-group" style="margin-bottom:8px;">
                                 <label for="pv2_source_username">Utilizador</label>
@@ -2176,7 +2219,7 @@
                             <label for="pv2_modbus_id">Modbus ID</label>
                             <input type="number" id="pv2_modbus_id" value="1">
                         </div>
-                        <div id="pv2-group-modbus-advanced" style="display:none; background:#f9f9f9; padding:10px; border-left:3px solid #007bff;">
+                        <div id="pv2-group-modbus-advanced" style="display:none; background: var(--bx-neutral); padding:10px; border-left: 3px solid var(--info);">
                             <h4>Mapeamento PV (Modbus)</h4>
                             <div class="form-group">
                                 <label for="pv2_pv_reg">Registo PV Power</label>
@@ -2204,8 +2247,8 @@
             <!-- AC-COUPLED BATTERY (PRO) -->
             <section class="card" id="battery-ac-section" data-pro="true">
                 <h2>🔋 Bateria AC Acoplada (PRO)</h2>
-                <p style="margin-bottom: 15px; color: #666;">
-                    Configure uma bateria independente ligada via Modbus TCP (ex: Marstek Venus E).
+                <p style="margin-bottom: 15px; color: var(--text-muted);">
+                    Configure uma bateria independente ligada via Modbus TCP (ex: Marstek Venus E/A/D, Anker SOLIX).
                     Quando ativa, o SOC e a potência desta bateria substituem os valores do inversor principal,
                     activando a protecção de descarga e o modo prioridade de bateria configurados abaixo.
                 </p>
@@ -2223,6 +2266,10 @@
                             <select id="battery_ac_type" onchange="onBatteryAcTypeChange()">
                                 <option value="marstek_venus_v3">Marstek Venus E v3 (Ethernet nativa)</option>
                                 <option value="marstek_venus_v2">Marstek Venus E v1/v2 (via Elfin-EW11)</option>
+                                <option value="marstek_venus_a">Marstek Venus A</option>
+                                <option value="marstek_venus_d">Marstek Venus D</option>
+                                <option value="anker_solix">Anker SOLIX Solarbank Max AC / 4 E5000 Pro</option>
+                                <option value="zendure_http">Zendure SolarFlow (2400 AC+ / 1600 AC+ / 800)</option>
                             </select>
                             <p class="hint" id="battery_ac_type_hint">Venus E v3: porta Ethernet integrada, ligação direta ao router.</p>
                         </div>
@@ -2231,14 +2278,18 @@
                         <div class="form-group">
                             <label for="battery_ac_ip">Endereço IP</label>
                             <input type="text" id="battery_ac_ip" placeholder="192.168.1.XX" pattern="^(\d{1,3}\.){3}\d{1,3}$">
-                            <p class="hint">IP da bateria (v3) ou do conversor RS485→TCP (v1/v2).</p>
+                            <p class="hint">IP da bateria (Ethernet/WiFi nativa) ou do conversor RS485→TCP (v1/v2).</p>
                         </div>
 
                         <!-- Port -->
                         <div class="form-group">
-                            <label for="battery_ac_port">Porta TCP</label>
+                            <label for="battery_ac_port">Porta (TCP/HTTP)</label>
                             <input type="number" id="battery_ac_port" value="502" min="1" max="65535">
+                            <p class="hint">502 para Modbus TCP · 80 para Zendure SolarFlow.</p>
                         </div>
+
+                        <!-- Modbus-only fields (hidden for HTTP batteries) -->
+                        <div id="battery-ac-modbus-fields">
 
                         <!-- Slave ID -->
                         <div class="form-group">
@@ -2247,25 +2298,49 @@
                         </div>
 
                         <!-- Advanced Modbus registers (collapsed) -->
-                        <details style="border: 1px solid #ddd; border-radius: 6px; padding: 8px 12px; margin-top: 8px;">
+                        <details style="border: 1px solid var(--border-strong); border-radius: 6px; padding: 8px 12px; margin-top: 8px;">
                             <summary style="cursor: pointer; font-weight: bold; font-size: 0.95rem;">⚙️ Registos Modbus (avançado)</summary>
-                            <div style="margin-top: 10px; background: #f9f9f9; padding: 10px; border-left: 3px solid #007bff; border-radius: 4px;">
-                                <p class="hint" style="margin-bottom: 8px;">Os valores por omissão são os correctos para Marstek Venus E. Só altere se o seu modelo usar registos diferentes.</p>
+                            <div style="margin-top: 10px; background: var(--bx-neutral); padding: 10px; border-left: 3px solid var(--info); border-radius: 4px;">
+                                <p class="hint" style="margin-bottom: 8px;">Os valores são preenchidos automaticamente conforme o tipo de bateria. Só altere se o seu modelo usar registos diferentes.</p>
                                 <div class="form-group">
                                     <label for="battery_ac_soc_reg">Registo SOC</label>
-                                    <input type="number" id="battery_ac_soc_reg" value="32104" min="0" max="65535">
-                                    <p class="hint">v3: 32104 &nbsp;|&nbsp; v1/v2: 34002</p>
+                                    <input type="number" id="battery_ac_soc_reg" value="34002" min="0" max="65535">
                                 </div>
                                 <div class="form-group">
-                                    <label for="battery_ac_power_reg">Registo Potência (W, int16)</label>
-                                    <input type="number" id="battery_ac_power_reg" value="32102" min="0" max="65535">
-                                    <p class="hint">v3: 32102 &nbsp;|&nbsp; v1/v2: 30001 &nbsp;&nbsp; (+ = carga, − = descarga)</p>
+                                    <label for="battery_ac_soc_scale">Escala do SOC</label>
+                                    <select id="battery_ac_soc_scale">
+                                        <option value="div10">÷ 10 (valor em décimas de %)</option>
+                                        <option value="x1">× 1 (valor direto em %)</option>
+                                    </select>
                                 </div>
+                                <div class="form-group">
+                                    <label for="battery_ac_power_reg">Registo Potência (W)</label>
+                                    <input type="number" id="battery_ac_power_reg" value="30001" min="0" max="65535">
+                                </div>
+                                <div class="form-group">
+                                    <label for="battery_ac_power_width">Largura da Potência</label>
+                                    <select id="battery_ac_power_width">
+                                        <option value="16">16-bit (1 registo)</option>
+                                        <option value="32">32-bit (2 registos)</option>
+                                    </select>
+                                </div>
+                                <div class="form-group checkbox">
+                                    <input type="checkbox" id="battery_ac_use_input"><label for="battery_ac_use_input">Registos de Input (FC4)</label>
+                                </div>
+                                <div class="form-group checkbox">
+                                    <input type="checkbox" id="battery_ac_swap_words"><label for="battery_ac_swap_words">Trocar palavras (Little Endian)</label>
+                                </div>
+                                <div class="form-group checkbox">
+                                    <input type="checkbox" id="battery_ac_invert_sign"><label for="battery_ac_invert_sign">Inverter sinal da potência</label>
+                                </div>
+                                <p class="hint" style="margin-top: 6px;">Convenção: + = carga, − = descarga.</p>
                             </div>
                         </details>
 
+                        </div><!-- /battery-ac-modbus-fields -->
+
                         <!-- Live status (shown when enabled and connected) -->
-                        <div id="battery-ac-status" style="display:none; margin-top: 12px; padding: 10px; background: #e8f5e9; border-radius: 6px; border-left: 3px solid #43a047;">
+                        <div id="battery-ac-status" style="display:none; margin-top: 12px; padding: 10px; background: var(--bx-ok); border-radius: 6px; border-left: 3px solid var(--bx-ok-strong);">
                             <strong>Estado actual:</strong>
                             SOC: <span id="battery-ac-soc">--</span>% &nbsp;|&nbsp;
                             Potência: <span id="battery-ac-power">--</span> W &nbsp;|&nbsp;
@@ -2277,12 +2352,66 @@
                 </form>
             </section>
 
+            <!-- LOAD METER (PRO) -->
+            <section class="card" id="load-meter-section" data-pro="true">
+                <h2>🔌 Medidor de Carga Real (PRO)</h2>
+                <p style="margin-bottom: 15px; color: var(--text-muted);">
+                    Ligue um <strong>Shelly Plug, 1PM (Gen1/Gen2/Gen3)</strong> em série com o diverter/resistência
+                    para medir a potência real consumida, em vez de usar a estimativa calculada pelo PWM.
+                    Quando activo, os gráficos e o histórico usam leituras reais.
+                </p>
+
+                <form id="load-meter-form" data-restart="0">
+                    <div class="form-group checkbox">
+                        <input type="checkbox" id="load_meter_enabled" name="load_meter_enabled"
+                               onchange="document.getElementById('load-meter-fields').style.display = this.checked ? '' : 'none'">
+                        <label for="load_meter_enabled">Ativar medidor de carga externo</label>
+                    </div>
+
+                    <div id="load-meter-fields" style="display:none; margin-top: 10px;">
+                        <div class="form-group">
+                            <label for="load_meter_ip">Endereço IP do medidor</label>
+                            <input type="text" id="load_meter_ip" name="load_meter_ip" placeholder="192.168.1.XX"
+                                   pattern="^(\d{1,3}\.){3}\d{1,3}$">
+                            <p class="hint">IP local do Shelly Plug/1PM. Suporta Gen1 (<code>/status</code>) e Gen2/Gen3 (<code>/rpc/Shelly.GetStatus</code>) automaticamente.</p>
+                        </div>
+
+                        <div id="load-meter-auth" style="background: var(--bx-amber); padding:12px; border-left: 3px solid var(--bx-amber-border); border-radius:4px; margin-top:8px;">
+                            <h4 style="margin:0 0 8px 0; font-size:0.95rem; color: var(--amber-text);">Autenticação (opcional)</h4>
+                            <p class="hint" style="margin-bottom:8px;">Preencha apenas se tiver activado autenticação na interface web do Shelly.<br>
+                            <strong>Gen2/Gen3</strong>: o utilizador é sempre <code>admin</code>; basta a palavra-passe.<br>
+                            <strong>Gen1</strong>: a autenticação <em>não é suportada</em> (usa Digest Auth). Deixe em branco e desactive a autenticação no Shelly.</p>
+                            <div class="form-group" style="margin-bottom:8px;">
+                                <label for="load_meter_username">Utilizador</label>
+                                <input type="text" id="load_meter_username" name="load_meter_username" placeholder="admin">
+                            </div>
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label for="load_meter_password">Palavra-passe</label>
+                                <div class="password-wrapper">
+                                    <input type="password" id="load_meter_password" name="load_meter_password" placeholder="Palavra-passe do Shelly">
+                                    <button type="button" class="btn-toggle-pw" onclick="togglePassword('load_meter_password', this)" title="Mostrar/ocultar">👁</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Live reading -->
+                        <div id="load-meter-live" style="display:none; margin-top:12px; padding:10px; background: var(--bx-ok); border-radius:6px; border-left: 3px solid var(--bx-ok-strong);">
+                            <strong>Leitura actual:</strong>
+                            <span id="load-meter-power">--</span> W
+                            <span id="load-meter-badge" style="margin-left:8px; font-size:0.8em; font-weight:bold; color: var(--ok);">(real)</span>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary" style="margin-top:14px;">Guardar Medidor</button>
+                </form>
+            </section>
+
             <!-- MODBUS SCANNER (PRO) -->
             <section class="card" id="modbus-scanner-section" data-pro="true">
                 <details>
                 <summary style="cursor: pointer; font-weight: bold; font-size: 1.1rem; padding: 4px 0; list-style: revert;">🔍 Modbus Scanner (PRO)</summary>
                 <div style="margin-top: 14px;">
-                <p style="margin-bottom: 15px; color: #666;" data-i18n="modbus_scanner_hint">Ferramenta para descobrir dispositivos Modbus e seus registos automaticamente.</p>
+                <p style="margin-bottom: 15px; color: var(--text-muted);" data-i18n="modbus_scanner_hint">Ferramenta para descobrir dispositivos Modbus e seus registos automaticamente.</p>
                 
                 <!-- Scanner Config -->
                 <div class="form-group">
@@ -2295,7 +2424,7 @@
                 </div>
                 
                 <!-- Slave Scanner -->
-                <div style="background: #f5f5f5; padding: 15px; border-radius: 8px; margin-top: 15px;">
+                <div style="background: var(--bx-neutral); padding: 15px; border-radius: 8px; margin-top: 15px;">
                     <h4 style="margin: 0 0 10px 0;">1️⃣ Descobrir Slaves Ativos</h4>
                     <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                         <div class="form-group" style="flex: 1; min-width: 80px; margin: 0;">
@@ -2312,12 +2441,12 @@
                     </div>
                     <div id="scanner-slaves-result" style="margin-top: 10px; display: none;">
                         <strong>Slaves Ativos:</strong>
-                        <div id="scanner-slaves-list" style="font-family: monospace; background: #fff; padding: 10px; border-radius: 4px; margin-top: 5px; max-height: 150px; overflow-y: auto;"></div>
+                        <div id="scanner-slaves-list" style="font-family: monospace; background: var(--bx-chip); padding: 10px; border-radius: 4px; margin-top: 5px; max-height: 150px; overflow-y: auto;"></div>
                     </div>
                 </div>
                 
                 <!-- Register Scanner -->
-                <div style="background: #e8f5e9; padding: 15px; border-radius: 8px; margin-top: 15px;">
+                <div style="background: var(--bx-ok); padding: 15px; border-radius: 8px; margin-top: 15px;">
                     <h4 style="margin: 0 0 10px 0;">2️⃣ Descobrir Registos</h4>
                     <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                         <div class="form-group" style="flex: 1; min-width: 60px; margin: 0;">
@@ -2352,12 +2481,12 @@
                     </div>
                     <div id="scanner-regs-result" style="margin-top: 10px; display: none;">
                         <strong>Registos Encontrados:</strong>
-                        <div id="scanner-regs-list" style="font-family: monospace; font-size: 0.85em; background: #fff; padding: 10px; border-radius: 4px; margin-top: 5px; max-height: 300px; overflow-y: auto;"></div>
+                        <div id="scanner-regs-list" style="font-family: monospace; font-size: 0.85em; background: var(--bx-chip); padding: 10px; border-radius: 4px; margin-top: 5px; max-height: 300px; overflow-y: auto;"></div>
                     </div>
                 </div>
                 
                 <!-- Progress/Status -->
-                <div id="scanner-progress" style="display: none; margin-top: 15px; padding: 15px; background: #fff3cd; border: 2px solid #ffc107; border-radius: 8px; text-align: center;">
+                <div id="scanner-progress" style="display: none; margin-top: 15px; padding: 15px; background: var(--bx-warn); border: 2px solid var(--warn); border-radius: 8px; text-align: center;">
                     <div style="margin-bottom: 8px;">
                         <span id="scanner-progress-spinner" style="display: inline-block; width: 20px; height: 20px; border: 3px solid #ffc107; border-top: 3px solid #ff8f00; border-radius: 50%; animation: spin 1s linear infinite; vertical-align: middle; margin-right: 10px;"></span>
                         <span id="scanner-progress-text" style="font-weight: bold; font-size: 1.1em;">A processar...</span>
@@ -2414,7 +2543,7 @@
                 <form id="wifi-form">
 
                     <!-- WiFi Principal -->
-                    <div style="background:#f0f4ff; border:1px solid #c5d0e8; border-left:4px solid #5b7fce; border-radius:6px; padding:16px; margin-bottom:16px;">
+                    <div style="background: var(--bx-info); border: 1px solid var(--bx-info-border); border-left: 4px solid var(--info); border-radius:6px; padding:16px; margin-bottom:16px;">
                         <h3 style="margin-top:0" data-i18n="available_networks">Rede Principal</h3>
                         <div class="form-group">
                             <label data-i18n="available_networks">Redes Disponíveis</label>
@@ -2436,7 +2565,7 @@
                     </div>
 
                     <!-- Rede de Backup -->
-                    <div style="background:#f1fdf2; border:1px solid #b2dfdb; border-left:4px solid #43a047; border-radius:6px; padding:16px; margin-bottom:16px;">
+                    <div style="background: var(--bx-ok); border: 1px solid var(--bx-ok-border); border-left: 4px solid var(--bx-ok-strong); border-radius:6px; padding:16px; margin-bottom:16px;">
                         <h3 style="margin-top:0" data-i18n="backup_network">Rede de Backup (Opcional)</h3>
                         <div class="form-group">
                             <label>Redes de Backup Disponíveis</label>
@@ -2458,7 +2587,7 @@
                     </div>
 
                     <!-- Definições IP -->
-                    <div style="background:#fff8e1; border:1px solid #ffcc80; border-left:4px solid #ff9800; border-radius:6px; padding:16px;">
+                    <div style="background: var(--bx-amber); border: 1px solid var(--bx-amber-border); border-left: 4px solid var(--bx-amber-border); border-radius:6px; padding:16px;">
                         <h3 style="margin-top:0" data-i18n="ip_settings">Definições IP (DHCP/Estático)</h3>
                         <div id="network-settings">
                             <div class="form-group checkbox">
@@ -2507,7 +2636,7 @@
                             <label for="duckdns_subdomain">Subdomínio</label>
                             <div style="display:flex; align-items:center; gap:4px;">
                                 <input type="text" id="duckdns_subdomain" name="duckdns_subdomain" placeholder="meudiverter" style="flex:1;" maxlength="47" pattern="[a-zA-Z0-9\-]+">
-                                <span style="white-space:nowrap; color:#666;">.duckdns.org</span>
+                                <span style="white-space:nowrap; color: var(--text-muted);">.duckdns.org</span>
                             </div>
                             <small>Apenas o nome, sem .duckdns.org</small>
                         </div>
@@ -2548,6 +2677,15 @@
                     </div>
 
                     <div class="form-group">
+                        <label for="ui_theme" data-i18n="ui_theme">Tema da Interface</label>
+                        <select id="ui_theme" name="ui_theme" onchange="onThemeChange(this.value)">
+                            <option value="dark" data-i18n="theme_dark">🌙 Escuro (moderno)</option>
+                            <option value="light" data-i18n="theme_light">☀️ Claro (original)</option>
+                        </select>
+                        <p class="hint" data-i18n="ui_theme_hint">Escolhe entre o tema escuro moderno e o visual claro original.</p>
+                    </div>
+
+                    <div class="form-group">
                         <label for="ntp_server" data-i18n="ntp_server">Servidor NTP</label>
                         <input type="text" id="ntp_server" name="ntp_server" placeholder="pool.ntp.org">
                     </div>
@@ -2573,7 +2711,7 @@
 
                     <div class="form-group">
                         <label for="timezone" data-i18n="tz_string">String TZ (Posix)</label>
-                        <input type="text" id="timezone" name="timezone" placeholder="WET0WEST,M3.5.0/1,M10.5.0" readonly style="background: #f0f0f0; color: #666;">
+                        <input type="text" id="timezone" name="timezone" placeholder="WET0WEST,M3.5.0/1,M10.5.0" readonly style="background: var(--bx-neutral-2); color: var(--text-muted);">
                         <p class="hint" data-i18n="tz_hint">Ex: Portugal: WET0WEST,M3.5.0/1,M10.5.0</p>
                     </div>
 
@@ -2595,10 +2733,11 @@
                         <div class="form-group">
                             <label for="auth_password" data-i18n="password">Palavra-passe</label>
                             <div class="password-wrapper">
-                                <input type="password" id="auth_password" name="auth_password" data-i18n-placeholder="enter_password" placeholder="Introduza palavra-passe" autocomplete="new-password">
+                                <input type="password" id="auth_password" name="auth_password" minlength="8" data-i18n-placeholder="enter_password" placeholder="Introduza palavra-passe" autocomplete="new-password">
                                 <button type="button" class="btn-toggle-pw" onclick="togglePassword('auth_password', this)" title="Mostrar/ocultar">👁</button>
                             </div>
                             <small data-i18n="keep_password_hint">Deixe vazio para manter a palavra-passe actual</small>
+                            <small style="display:block; margin-top:4px;">🔒 Mínimo 8 caracteres. A autenticação é obrigatória para atualizações OTA.</small>
                         </div>
                     </div>
                 </form>
@@ -2618,7 +2757,7 @@
             <section class="card" style="display:none;">
                 <h2 data-i18n="firmware_update">🔄 Actualização de Firmware (OTA)</h2>
                 
-                <div style="margin-bottom: 15px; padding: 12px; background: #fff3e0; border: 2px solid #ff9800; border-radius: 8px;">
+                <div style="margin-bottom: 15px; padding: 12px; background: var(--bx-amber); border: 2px solid var(--bx-amber-border); border-radius: 8px;">
                     <strong>⚠️ ATENÇÃO - Apenas para versão LITE!</strong><br>
                     <span style="font-size: 0.9em;">A versão PRO não suporta OTA (sem partição OTA). Utilize apenas ficheiros da versão LITE.<br>
                     Confirme a versão do firmware antes de prosseguir. Usar ficheiro errado pode bloquear o dispositivo!</span>
@@ -2629,11 +2768,11 @@
                 <form id="firmware-form" enctype="multipart/form-data">
                     <div class="form-group">
                         <label for="firmware-file" data-i18n="firmware_file">Ficheiro de Firmware (.bin)</label>
-                        <input type="file" id="firmware-file" name="firmware" accept=".bin" style="padding: 10px; border: 2px dashed #ccc; border-radius: 4px; width: 100%; box-sizing: border-box;">
+                        <input type="file" id="firmware-file" name="firmware" accept=".bin" style="padding: 10px; border: 2px dashed var(--border-strong); border-radius: 4px; width: 100%; box-sizing: border-box;">
                     </div>
                     
                     <div id="upload-progress" style="display: none; margin: 15px 0;">
-                        <div style="background: #e0e0e0; border-radius: 4px; overflow: hidden;">
+                        <div style="background: var(--bx-neutral-2); border-radius: 4px; overflow: hidden;">
                             <div id="progress-bar" style="height: 24px; background: linear-gradient(90deg, #4CAF50, #8BC34A); width: 0%; transition: width 0.3s; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold;">
                                 0%
                             </div>
@@ -2646,7 +2785,7 @@
                     </button>
                 </form>
                 
-                <div style="margin-top: 15px; padding: 10px; background: #fff3e0; border-left: 3px solid #ff9800; border-radius: 4px;">
+                <div style="margin-top: 15px; padding: 10px; background: var(--bx-amber); border-left: 3px solid var(--bx-amber-border); border-radius: 4px;">
                     <strong>⚠️</strong> <span data-i18n="update_warning">Não desligue o dispositivo durante a actualização. O dispositivo reiniciará automaticamente após uma actualização bem sucedida.</span>
                 </div>
             </section>
@@ -2654,7 +2793,7 @@
             <section class="card" style="display:none;">
                 <h2 data-i18n="spiffs_update">📁 Actualização SPIFFS (Interface Web)</h2>
                 
-                <div style="margin-bottom: 15px; padding: 12px; background: #e3f2fd; border: 2px solid #2196F3; border-radius: 8px;">
+                <div style="margin-bottom: 15px; padding: 12px; background: var(--bx-info); border: 2px solid var(--info); border-radius: 8px;">
                     <strong>ℹ️ Nota:</strong><br>
                     <span style="font-size: 0.9em;">Certifique-se que usa o ficheiro SPIFFS correcto para a sua versão (LITE ou PRO).</span>
                 </div>
@@ -2664,11 +2803,11 @@
                 <form id="spiffs-form" enctype="multipart/form-data">
                     <div class="form-group">
                         <label for="spiffs-file">Ficheiro SPIFFS (spiffs.bin)</label>
-                        <input type="file" id="spiffs-file" name="spiffs" accept=".bin" style="padding: 10px; border: 2px dashed #ccc; border-radius: 4px; width: 100%; box-sizing: border-box;">
+                        <input type="file" id="spiffs-file" name="spiffs" accept=".bin" style="padding: 10px; border: 2px dashed var(--border-strong); border-radius: 4px; width: 100%; box-sizing: border-box;">
                     </div>
                     
                     <div id="spiffs-upload-progress" style="display: none; margin: 15px 0;">
-                        <div style="background: #e0e0e0; border-radius: 4px; overflow: hidden;">
+                        <div style="background: var(--bx-neutral-2); border-radius: 4px; overflow: hidden;">
                             <div id="spiffs-progress-bar" style="height: 24px; background: linear-gradient(90deg, #2196F3, #03A9F4); width: 0%; transition: width 0.3s; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold;">
                                 0%
                             </div>
@@ -2681,7 +2820,7 @@
                     </button>
                 </form>
                 
-                <div style="margin-top: 15px; padding: 10px; background: #e3f2fd; border-left: 3px solid #2196F3; border-radius: 4px;">
+                <div style="margin-top: 15px; padding: 10px; background: var(--bx-info); border-left: 3px solid var(--info); border-radius: 4px;">
                     <strong>ℹ️ Info:</strong> Actualiza apenas a interface web. Para actualização completa, envie primeiro o firmware, depois o SPIFFS.
                 </div>
             </section>
@@ -2694,11 +2833,11 @@
                 </div>
                 <div id="pro-chip-id-box" style="margin-bottom: 15px;">
                     <label style="font-weight: bold;">Chip ID:</label>
-                    <code id="pro-chip-id" style="font-size: 1.1em; padding: 4px 10px; background: #f5f5f5; border-radius: 4px; user-select: all;">--</code>
+                    <code id="pro-chip-id" style="font-size: 1.1em; padding: 4px 10px; background: var(--bx-neutral); border-radius: 4px; user-select: all;">--</code>
                     <button type="button" onclick="copyChipId()" class="btn" style="margin-left: 8px; padding: 4px 12px; font-size: 0.85em;">📋 Copiar</button>
                 </div>
-                <div style="margin-bottom: 15px; padding: 10px; background: #e3f2fd; border-radius: 6px; font-size: 0.92em;">
-                    📧 Envie o Chip ID para <strong><a href="mailto:alternativa.iot@gmail.com" style="color: #1565c0;">alternativa.iot@gmail.com</a></strong> para obter a chave de ativação.
+                <div style="margin-bottom: 15px; padding: 10px; background: var(--bx-info); border-radius: 6px; font-size: 0.92em;">
+                    📧 Envie o Chip ID para <strong><a href="mailto:alternativa.iot@gmail.com" style="color: var(--info);">alternativa.iot@gmail.com</a></strong> para obter a chave de ativação.
                 </div>
                 <div id="pro-activate-form" style="display:none;">
                     <div class="form-group">
@@ -2729,54 +2868,54 @@
             </section>
 
             <!-- OTA Updates -->
-            <section class="card" style="background: linear-gradient(135deg, #e3f2fd 0%, #f3e5f5 100%);">
+            <section class="card" style="background: linear-gradient(135deg, var(--info-bg) 0%, var(--bx-purple) 100%);">
                 <h2 style="margin-bottom: 8px;">🚀 <span data-i18n="ota_updates_title">Atualizações OTA</span></h2>
                 <p class="hint" data-i18n="ota_updates_hint">Atualize o firmware ou a interface web remotamente via WiFi (Over-The-Air). Não desligue o dispositivo durante a atualização.</p>
                 
                 <!-- Update Order Info -->
-                <div style="background: #e8f5e9; border: 2px solid #4caf50; border-radius: 8px; padding: 12px; margin-top: 12px; margin-bottom: 15px;">
-                    <h4 style="margin: 0 0 8px; color: #2e7d32; font-size: 0.95em;">📋 <span data-i18n="ota_order_title">Ordem de Atualização</span></h4>
-                    <ol style="margin: 0; padding-left: 20px; color: #2e7d32; font-size: 0.9em; line-height: 1.8;">
+                <div style="background: var(--bx-ok); border: 2px solid var(--ok-solid); border-radius: 8px; padding: 12px; margin-top: 12px; margin-bottom: 15px;">
+                    <h4 style="margin: 0 0 8px; color: var(--ok); font-size: 0.95em;">📋 <span data-i18n="ota_order_title">Ordem de Atualização</span></h4>
+                    <ol style="margin: 0; padding-left: 20px; color: var(--ok); font-size: 0.9em; line-height: 1.8;">
                         <li data-i18n="ota_order_step1">1️⃣ Primeiro: Atualize o Firmware (.bin do firmware)</li>
                         <li data-i18n="ota_order_step2">2️⃣ Depois: Atualize a Interface Web (.bin do SPIFFS)</li>
                     </ol>
                 </div>
                 
                 <!-- Firmware Update -->
-                <div style="background: white; padding: 15px; border-radius: 8px; margin-top: 15px; border: 2px solid #e0e0e0;">
-                    <h3 style="margin: 0 0 10px; font-size: 1.1em; color: #1976d2;">💾 <span data-i18n="ota_firmware_title">Atualizar Firmware</span></h3>
+                <div style="background: var(--bx-chip); padding: 15px; border-radius: 8px; margin-top: 15px; border: 2px solid var(--border-strong);">
+                    <h3 style="margin: 0 0 10px; font-size: 1.1em; color: var(--info);">💾 <span data-i18n="ota_firmware_title">Atualizar Firmware</span></h3>
                     <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                         <label class="btn" style="flex: 1; min-width: 200px; padding: 10px; text-align: center; cursor: pointer; background: #667eea; color: white; border: none; border-radius: 6px;">
                             <span data-i18n="choose_firmware">📁 Escolher firmware.bin</span>
                             <input type="file" id="ota-firmware-file" accept=".bin" style="display:none;">
                         </label>
-                        <button type="button" id="ota-firmware-upload-btn" onclick="uploadOTA('firmware')" class="btn" style="flex: 1; min-width: 150px; background: #28a745; color: white; border: none; padding: 10px; border-radius: 6px;" disabled data-i18n="upload_firmware">
+                        <button type="button" id="ota-firmware-upload-btn" onclick="uploadOTA('firmware')" class="btn" style="flex: 1; min-width: 150px; background: var(--ok-solid); color: white; border: none; padding: 10px; border-radius: 6px;" disabled data-i18n="upload_firmware">
                             ⬆️ Enviar Firmware
                         </button>
                     </div>
-                    <div id="ota-firmware-info" class="hint" style="margin-top: 8px; color: #666; font-size: 0.9em;" data-i18n="no_file_selected">Nenhum ficheiro selecionado</div>
+                    <div id="ota-firmware-info" class="hint" style="margin-top: 8px; color: var(--text-muted); font-size: 0.9em;" data-i18n="no_file_selected">Nenhum ficheiro selecionado</div>
                     <div id="ota-firmware-progress" style="display: none; margin-top: 10px;">
-                        <div style="height: 25px; background: #e0e0e0; border-radius: 12px; overflow: hidden; position: relative;">
+                        <div style="height: 25px; background: var(--bx-neutral-2); border-radius: 12px; overflow: hidden; position: relative;">
                             <div id="ota-firmware-progress-fill" style="height: 100%; background: linear-gradient(90deg, #667eea 0%, #764ba2 100%); width: 0%; transition: width 0.3s; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; font-size: 0.85em;"></div>
                         </div>
                     </div>
                 </div>
 
                 <!-- SPIFFS Update -->
-                <div style="background: white; padding: 15px; border-radius: 8px; margin-top: 15px; border: 2px solid #e0e0e0;">
-                    <h3 style="margin: 0 0 10px; font-size: 1.1em; color: #1976d2;">🌐 <span data-i18n="ota_spiffs_title">Atualizar Interface Web (SPIFFS)</span></h3>
+                <div style="background: var(--bx-chip); padding: 15px; border-radius: 8px; margin-top: 15px; border: 2px solid var(--border-strong);">
+                    <h3 style="margin: 0 0 10px; font-size: 1.1em; color: var(--info);">🌐 <span data-i18n="ota_spiffs_title">Atualizar Interface Web (SPIFFS)</span></h3>
                     <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                         <label class="btn" style="flex: 1; min-width: 200px; padding: 10px; text-align: center; cursor: pointer; background: #667eea; color: white; border: none; border-radius: 6px;">
                             <span data-i18n="choose_spiffs">📁 Escolher spiffs.bin</span>
                             <input type="file" id="ota-spiffs-file" accept=".bin" style="display:none;">
                         </label>
-                        <button type="button" id="ota-spiffs-upload-btn" onclick="uploadOTA('spiffs')" class="btn" style="flex: 1; min-width: 150px; background: #28a745; color: white; border: none; padding: 10px; border-radius: 6px;" disabled data-i18n="upload_spiffs">
+                        <button type="button" id="ota-spiffs-upload-btn" onclick="uploadOTA('spiffs')" class="btn" style="flex: 1; min-width: 150px; background: var(--ok-solid); color: white; border: none; padding: 10px; border-radius: 6px;" disabled data-i18n="upload_spiffs">
                             ⬆️ Enviar SPIFFS
                         </button>
                     </div>
-                    <div id="ota-spiffs-info" class="hint" style="margin-top: 8px; color: #666; font-size: 0.9em;" data-i18n="no_file_selected">Nenhum ficheiro selecionado</div>
+                    <div id="ota-spiffs-info" class="hint" style="margin-top: 8px; color: var(--text-muted); font-size: 0.9em;" data-i18n="no_file_selected">Nenhum ficheiro selecionado</div>
                     <div id="ota-spiffs-progress" style="display: none; margin-top: 10px;">
-                        <div style="height: 25px; background: #e0e0e0; border-radius: 12px; overflow: hidden; position: relative;">
+                        <div style="height: 25px; background: var(--bx-neutral-2); border-radius: 12px; overflow: hidden; position: relative;">
                             <div id="ota-spiffs-progress-fill" style="height: 100%; background: linear-gradient(90deg, #667eea 0%, #764ba2 100%); width: 0%; transition: width 0.3s; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; font-size: 0.85em;"></div>
                         </div>
                     </div>
@@ -2786,9 +2925,9 @@
                 <div id="ota-status" style="display: none; margin-top: 15px; padding: 12px; border-radius: 6px; font-weight: 600; text-align: center;"></div>
 
                 <!-- Info Box -->
-                <div style="background: #fff3cd; border: 1px solid #ffc107; border-radius: 6px; padding: 12px; margin-top: 15px;">
-                    <h4 style="margin: 0 0 8px; color: #856404; font-size: 0.95em;">ℹ️ <span data-i18n="ota_info_title">Informações Importantes</span></h4>
-                    <ul style="margin: 0; padding-left: 20px; color: #856404; font-size: 0.85em; line-height: 1.6;">
+                <div style="background: var(--bx-warn); border: 1px solid var(--warn); border-radius: 6px; padding: 12px; margin-top: 15px;">
+                    <h4 style="margin: 0 0 8px; color: var(--warn); font-size: 0.95em;">ℹ️ <span data-i18n="ota_info_title">Informações Importantes</span></h4>
+                    <ul style="margin: 0; padding-left: 20px; color: var(--warn); font-size: 0.85em; line-height: 1.6;">
                         <li data-i18n="ota_info_1">Certifique-se de que está conectado à mesma rede WiFi</li>
                         <li data-i18n="ota_info_2">Não desligue ou reinicie durante a atualização (30-60 seg)</li>
                         <li data-i18n="ota_info_3">O dispositivo reiniciará automaticamente após a conclusão</li>
@@ -2797,14 +2936,14 @@
                 </div>
             </section>
 
-            <section class="card" style="background: #ffebee;">
+            <section class="card" style="background: var(--danger-bg);">
                 <h2 data-i18n="danger_zone">⚠️ Zona de Perigo</h2>
                 <p class="hint" data-i18n="danger_warning">Estas acções não podem ser desfeitas!</p>
                 <div style="display: flex; gap: 10px; margin-top: 15px;">
-                    <button onclick="if(confirm(t('confirm_restart'))) fetch('/restart', {method:'POST'}).then(()=>alert(t('restarting')))" class="btn" style="flex: 1; background: #f44336; color: white; border: none; padding: 12px;" data-i18n="restart_device">
+                    <button onclick="if(confirm(t('confirm_restart'))) fetch('/restart', {method:'POST', headers:{'X-SolarDiverter':'1'}}).then(()=>alert(t('restarting')))" class="btn" style="flex: 1; background: #f44336; color: white; border: none; padding: 12px;" data-i18n="restart_device">
                         🔄 Reiniciar Dispositivo
                     </button>
-                    <button onclick="if(confirm(t('confirm_reset'))) fetch('/factory_reset', {method:'POST'}).then(()=>alert(t('factory_reset_progress')))" class="btn" style="flex: 1; background: #9e9e9e; color: white; border: none; padding: 12px;" data-i18n="factory_reset">
+                    <button onclick="if(confirm(t('confirm_reset'))) fetch('/factory_reset', {method:'POST', headers:{'X-SolarDiverter':'1'}}).then(()=>alert(t('factory_reset_progress')))" class="btn" style="flex: 1; background: #9e9e9e; color: white; border: none; padding: 12px;" data-i18n="factory_reset">
                         🗑️ Repor de Fábrica
                     </button>
                 </div>
@@ -2832,9 +2971,9 @@
                 <p style="font-size: 1.2em; opacity: 0.95; margin-bottom: 20px;" data-i18n="about_tagline">Controlador inteligente de desvio de energia solar para cargas resistivas</p>
             </section>
 
-            <section class="card" style="background: #fff8e1; border-left: 4px solid #ffc107;">
+            <section class="card" style="background: var(--bx-amber); border-left: 4px solid var(--warn);">
                 <h2 style="color: #f57c00;">🧪 <span data-i18n="about_beta_title">Versão Beta</span></h2>
-                <p style="color: #333; line-height: 1.7;" data-i18n="about_beta_text">
+                <p style="color: var(--text); line-height: 1.7;" data-i18n="about_beta_text">
                     Esta é uma versão de testes (BETA). Podem existir bugs, comportamentos inesperados ou funcionalidades incompletas. Recomenda-se monitorização regular do dispositivo.
                 </p>
             </section>
@@ -2847,76 +2986,76 @@
                 <p style="line-height: 1.7; margin-top: 15px;" data-i18n="about_how_works">
                     Funciona através de controlo PWM (0-100%) em tempo real, ajustando automaticamente a potência desviada para manter o balanço da rede próximo do valor configurado (setpoint) - maximizando o autoconsumo.
                 </p>
-                <div style="margin-top: 20px; padding: 15px; background: #f5f5f5; border-radius: 8px;">
-                    <h3 style="margin-bottom: 10px; color: #333;" data-i18n="about_features">✓ Funcionalidades:</h3>
-                    <p style="color: #555; margin: 5px 0;">🌡️ <span data-i18n="about_feat_temp">Monitorização de temperatura com sondas DS18B20</span></p>
-                    <p style="color: #555; margin: 5px 0;">📡 <span data-i18n="about_feat_mqtt">Integração MQTT e Home Assistant (auto-discovery)</span></p>
-                    <p style="color: #555; margin: 5px 0;">⚡ <span data-i18n="about_feat_import">Limite de potência máxima de importação</span></p>
-                    <p style="color: #555; margin: 5px 0;">📅🕒 <span data-i18n="about_feat_schedule">Agendamentos por horário e dias de semana</span></p>
-                    <p style="color: #555; margin: 5px 0;">🔧 <span data-i18n="about_feat_modes">Modos de segurança para temperatura mínima da água</span></p>
-                    <p style="color: #555; margin: 5px 0;">⚠️ <span data-i18n="about_feat_protection">Protecção de hardware configurável</span></p>
-                    <p style="color: #555; margin: 5px 0;">🔀 <span data-i18n="about_feat_pwm_channels">4 canais PWM independentes e desfasados</span></p>
+                <div style="margin-top: 20px; padding: 15px; background: var(--bx-neutral); border-radius: 8px;">
+                    <h3 style="margin-bottom: 10px; color: var(--text);" data-i18n="about_features">✓ Funcionalidades:</h3>
+                    <p style="color: var(--text-muted); margin: 5px 0;">🌡️ <span data-i18n="about_feat_temp">Monitorização de temperatura com sondas DS18B20</span></p>
+                    <p style="color: var(--text-muted); margin: 5px 0;">📡 <span data-i18n="about_feat_mqtt">Integração MQTT e Home Assistant (auto-discovery)</span></p>
+                    <p style="color: var(--text-muted); margin: 5px 0;">⚡ <span data-i18n="about_feat_import">Limite de potência máxima de importação</span></p>
+                    <p style="color: var(--text-muted); margin: 5px 0;">📅🕒 <span data-i18n="about_feat_schedule">Agendamentos por horário e dias de semana</span></p>
+                    <p style="color: var(--text-muted); margin: 5px 0;">🔧 <span data-i18n="about_feat_modes">Modos de segurança para temperatura mínima da água</span></p>
+                    <p style="color: var(--text-muted); margin: 5px 0;">⚠️ <span data-i18n="about_feat_protection">Protecção de hardware configurável</span></p>
+                    <p style="color: var(--text-muted); margin: 5px 0;">🔀 <span data-i18n="about_feat_pwm_channels">4 canais PWM independentes e desfasados</span></p>
                 </div>
-                <div style="margin-top: 15px; padding: 15px; background: #e8f5e9; border-radius: 8px;">
-                    <h3 style="margin-bottom: 10px; color: #2e7d32;" data-i18n="about_compatible">✓ Compatível com:</h3>
-                    <p style="color: #555; margin: 5px 0;"><strong data-i18n="about_inverters">Inversores:</strong> Solis, Solax, GoodWe, FoxESS, Growatt, Fronius, Huawei, SolarEdge, SMA, Sigenergy</p>
-                    <p style="color: #555; margin: 5px 0;"><strong data-i18n="about_meters">Medidores:</strong> Shelly EM/3EM/Pro, SDM120/630, Fronius Smart Meter, MQTT</p>
-                    <p style="color: #555; margin: 5px 0;"><strong>Contadores E-Redes:</strong> Onofre HAN, EasyHAN</p>
-                    <p style="color: #555; margin: 5px 0;"><strong data-i18n="about_integrations">Integrações:</strong> Home Assistant (MQTT Discovery), Node-RED, API REST</p>
+                <div style="margin-top: 15px; padding: 15px; background: var(--bx-ok); border-radius: 8px;">
+                    <h3 style="margin-bottom: 10px; color: var(--ok);" data-i18n="about_compatible">✓ Compatível com:</h3>
+                    <p style="color: var(--text-muted); margin: 5px 0;"><strong data-i18n="about_inverters">Inversores:</strong> Solis, Solax, GoodWe, FoxESS, Growatt, Fronius, Huawei, SolarEdge, SMA, Sigenergy</p>
+                    <p style="color: var(--text-muted); margin: 5px 0;"><strong data-i18n="about_meters">Medidores:</strong> Shelly EM/3EM/Pro, SDM120/630, Fronius Smart Meter, MQTT</p>
+                    <p style="color: var(--text-muted); margin: 5px 0;"><strong>Contadores E-Redes:</strong> Onofre HAN, EasyHAN</p>
+                    <p style="color: var(--text-muted); margin: 5px 0;"><strong data-i18n="about_integrations">Integrações:</strong> Home Assistant (MQTT Discovery), Node-RED, API REST</p>
                 </div>
             </section>
 
             <section class="card">
                 <h2 data-i18n="about_info">ℹ️ Informação</h2>
                 <table style="width: 100%; border-collapse: collapse;">
-                    <tr style="border-bottom: 1px solid #eee;">
-                        <td style="padding: 12px 0; color: #666;" data-i18n="about_version">Versão</td>
+                    <tr style="border-bottom: 1px solid var(--border);">
+                        <td style="padding: 12px 0; color: var(--text-muted);" data-i18n="about_version">Versão</td>
                         <td style="padding: 12px 0; font-weight: bold;" id="about-version">-</td>
                     </tr>
-                    <tr style="border-bottom: 1px solid #eee;">
-                        <td style="padding: 12px 0; color: #666;" data-i18n="about_build">Build</td>
+                    <tr style="border-bottom: 1px solid var(--border);">
+                        <td style="padding: 12px 0; color: var(--text-muted);" data-i18n="about_build">Build</td>
                         <td style="padding: 12px 0;" id="about-build">-</td>
                     </tr>
-                    <tr style="border-bottom: 1px solid #eee;">
-                        <td style="padding: 12px 0; color: #666;" data-i18n="about_author">Autor</td>
+                    <tr style="border-bottom: 1px solid var(--border);">
+                        <td style="padding: 12px 0; color: var(--text-muted);" data-i18n="about_author">Autor</td>
                         <td style="padding: 12px 0; font-weight: bold;">Sérgio da Silva</td>
                     </tr>
-                    <tr style="border-bottom: 1px solid #eee;">
-                        <td style="padding: 12px 0; color: #666;" data-i18n="about_project">Projeto</td>
+                    <tr style="border-bottom: 1px solid var(--border);">
+                        <td style="padding: 12px 0; color: var(--text-muted);" data-i18n="about_project">Projeto</td>
                         <td style="padding: 12px 0;">AlternativaIOT</td>
                     </tr>
                     <tr>
-                        <td style="padding: 12px 0; color: #666;" data-i18n="about_license">Licença</td>
+                        <td style="padding: 12px 0; color: var(--text-muted);" data-i18n="about_license">Licença</td>
                         <td style="padding: 12px 0;" data-i18n="about_license_type">Uso pessoal, não comercial</td>
                     </tr>
-                    <tr style="border-top: 1px solid #eee;">
-                        <td style="padding: 12px 0; color: #999; font-size: 0.85em;">Dispositivo</td>
-                        <td style="padding: 12px 0; font-family: monospace; font-size: 0.9em; color: #555; font-weight: bold;" id="about-device-name">-</td>
+                    <tr style="border-top: 1px solid var(--border);">
+                        <td style="padding: 12px 0; color: var(--text-faint); font-size: 0.85em;">Dispositivo</td>
+                        <td style="padding: 12px 0; font-family: monospace; font-size: 0.9em; color: var(--text-muted); font-weight: bold;" id="about-device-name">-</td>
                     </tr>
                     <tr>
-                        <td style="padding: 12px 0; color: #999; font-size: 0.85em;">Build Nº</td>
-                        <td style="padding: 12px 0; font-family: monospace; font-size: 0.85em; color: #555; font-weight: bold;" id="about-build-number">-</td>
+                        <td style="padding: 12px 0; color: var(--text-faint); font-size: 0.85em;">Build Nº</td>
+                        <td style="padding: 12px 0; font-family: monospace; font-size: 0.85em; color: var(--text-muted); font-weight: bold;" id="about-build-number">-</td>
                     </tr>
                 </table>
             </section>
 
-            <section class="card" style="background: linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%);">
-                <h2 style="color: #1565c0;" data-i18n="about_support">💙 Apoiar o Projeto</h2>
-                <p style="color: #333; line-height: 1.7;" data-i18n="about_support_text">
+            <section class="card" style="background: linear-gradient(135deg, var(--info-bg) 0%, var(--accent-soft) 100%);">
+                <h2 style="color: var(--info);" data-i18n="about_support">💙 Apoiar o Projeto</h2>
+                <p style="color: var(--text); line-height: 1.7;" data-i18n="about_support_text">
                     Se este projeto te foi útil, considera apoiar o desenvolvimento contínuo com um pequeno donativo. O teu apoio ajuda a manter o projeto ativo e a adicionar novas funcionalidades.
                 </p>
                 <div style="text-align: center; margin-top: 20px;">
                     <a href="https://paypal.me/sergiopdasilva" target="_blank" style="display: inline-block; background: #0070ba; color: white; text-decoration: none; padding: 15px 40px; border-radius: 8px; font-size: 1.1em; font-weight: bold; box-shadow: 0 4px 15px rgba(0,112,186,0.3);">
                         ☕ Apoiar via PayPal
                     </a>
-                    <p style="margin-top: 15px; color: #666; font-size: 0.9em;">paypal.me/sergiopdasilva</p>
+                    <p style="margin-top: 15px; color: var(--text-muted); font-size: 0.9em;">paypal.me/sergiopdasilva</p>
                 </div>
                 <p style="text-align: center; margin-top: 20px; font-size: 1.2em;" data-i18n="about_thanks">Obrigado pelo teu apoio! 🙏</p>
             </section>
 
-            <section class="card" style="background: #fff3e0; border-left: 4px solid #ff9800;">
-                <h2 style="color: #e65100;" data-i18n="about_license_title">⚠️ Termos de Utilização</h2>
-                <p style="color: #333; line-height: 1.7; font-size: 0.95em;" data-i18n="about_license_text">
+            <section class="card" style="background: var(--bx-amber); border-left: 4px solid var(--bx-amber-border);">
+                <h2 style="color: var(--amber-text);" data-i18n="about_license_title">⚠️ Termos de Utilização</h2>
+                <p style="color: var(--text); line-height: 1.7; font-size: 0.95em;" data-i18n="about_license_text">
                     Este projeto é disponibilizado exclusivamente para uso pessoal e privado. Qualquer forma de utilização comercial, direta ou indireta — incluindo reprodução, redistribuição, modificação, integração em produtos ou serviços, ou qualquer outra forma de exploração económica — é expressamente proibida sem autorização prévia por escrito do autor do projeto.
                 </p>
             </section>
@@ -2927,7 +3066,7 @@
             </section>
         </div>
 
-        <footer style="text-align: center; padding: 10px; font-size: 0.85em; color: #666;">
+        <footer style="text-align: center; padding: 10px; font-size: 0.85em; color: var(--text-muted);">
             <p>SolarDiverter by AlternativaIOT</p>
         </footer>
     </div>

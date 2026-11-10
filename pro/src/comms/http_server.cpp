@@ -60,68 +60,117 @@ bool HTTPServer::checkAuth() {
     extern SystemState g_system_state;
     uint32_t now = millis();
     
+    // Rate limiting global — protege todos os endpoints autenticados contra flood (v2.0)
+    if (!checkRateLimit()) return false;
+    
     // No auth in SETUP mode (AP) — user needs unrestricted access to configure
     if (g_system_state.mode == OperationMode::SETUP) return true;
+    
+    // CSRF (v2.0): POSTs têm de incluir o header X-SolarDiverter.
+    // Verificação ANTES do estado de auth — aplica-se mesmo com auth desativada.
+    // Formulários/fetches cross-site não conseguem enviar headers custom sem CORS.
+    // EXCEÇÃO (build 6): /update e /update-spiffs ficam isentos — um formulário
+    // cross-site não consegue forjar os bytes de um ficheiro (upload-CSRF não é
+    // praticável), e a isenção permite bootstrap remoto: UIs antigas (pré-v2.0,
+    // sem o header) conseguem atualizar firmware/SPIFFS via DNS após um upgrade.
+    if (server_.method() == HTTP_POST && !server_.hasHeader("X-SolarDiverter")) {
+        String uri = server_.uri();
+        bool ota_upload = (uri == "/update" || uri == "/update-spiffs");
+        if (!ota_upload) {
+            LOGW("AUTH", "POST rejected without security header: %s", server_.uri().c_str());
+            server_.send(403, "application/json", "{\"status\":\"error\",\"message\":\"Security header missing\"}");
+            return false;
+        }
+        LOGI("AUTH", "OTA upload sem header CSRF — permitido (bootstrap de UI antiga): %s", uri.c_str());
+    }
     
     // Auth disabled
     if (!g_config.auth.enabled || strlen(g_config.auth.password) == 0) return true;
     
-    // ========== BRUTE-FORCE PROTECTION ==========
-    // Check if currently locked out
-    if (auth_locked_until_ms_ > 0) {
-        if (now < auth_locked_until_ms_) {
-            uint32_t remaining_s = (auth_locked_until_ms_ - now) / 1000;
-            char msg[64];
-            snprintf(msg, sizeof(msg), "Too many failed attempts. Try again in %lu seconds.", remaining_s);
+    // ========== BRUTE-FORCE PROTECTION (POR IP — build 11) ==========
+    // Cada IP tem contador próprio: um cliente sem credenciais (bots, browsers sem
+    // cache, scanners da internet) bloqueia-se a si próprio SEM bloquear os restantes.
+    IPAddress client_ip = server_.client().remoteIP();
+    AuthTracker* tracker = nullptr;
+    int free_slot = -1;
+    int oldest_slot = 0;
+    uint32_t oldest_activity = 0xFFFFFFFF;
+    for (int i = 0; i < MAX_AUTH_TRACKERS; i++) {
+        AuthTracker& t = auth_trackers_[i];
+        if (t.ip == client_ip) { tracker = &t; break; }
+        if (t.ip == IPAddress(0, 0, 0, 0)) { if (free_slot < 0) free_slot = i; continue; }
+        uint32_t act = (t.locked_until_ms > 0) ? t.locked_until_ms : t.first_failure_ms;
+        if (act < oldest_activity) { oldest_activity = act; oldest_slot = i; }
+    }
+    if (!tracker) {
+        // Novo IP: usar slot livre ou evicção do mais antigo
+        int slot = (free_slot >= 0) ? free_slot : oldest_slot;
+        tracker = &auth_trackers_[slot];
+        tracker->ip = client_ip;
+        tracker->failures = 0;
+        tracker->first_failure_ms = 0;
+        tracker->locked_until_ms = 0;
+    }
+
+    // Lockout ativo para este IP?
+    if (tracker->locked_until_ms > 0) {
+        if (now < tracker->locked_until_ms) {
+            uint32_t remaining_s = (tracker->locked_until_ms - now) / 1000;
+            char msg[80];
+            snprintf(msg, sizeof(msg),
+                     "Too many failed attempts from your IP. Try again in %lu seconds.", remaining_s);
             server_.send(429, "text/plain", msg);
-            LOGW("AUTH", "Login attempt during lockout. %lus remaining.", remaining_s);
+            LOGW("AUTH", "Lockout ativo para %s — %lus restantes.", client_ip.toString().c_str(), remaining_s);
             return false;
         }
         // Lockout expired - reset
-        auth_locked_until_ms_ = 0;
-        auth_failure_count_ = 0;
-        first_failure_ms_ = 0;
+        tracker->locked_until_ms = 0;
+        tracker->failures = 0;
+        tracker->first_failure_ms = 0;
     }
-    
+
     // Reset failure count if window has expired
-    if (first_failure_ms_ > 0 && (now - first_failure_ms_) > AUTH_FAILURE_WINDOW_MS) {
-        auth_failure_count_ = 0;
-        first_failure_ms_ = 0;
+    if (tracker->first_failure_ms > 0 && (now - tracker->first_failure_ms) > AUTH_FAILURE_WINDOW_MS) {
+        tracker->failures = 0;
+        tracker->first_failure_ms = 0;
     }
     // ========== END BRUTE-FORCE PROTECTION ==========
-    
+
     // Check HTTP Basic Auth
     if (!server_.authenticate(g_config.auth.username, g_config.auth.password)) {
         // Record failure
-        if (first_failure_ms_ == 0) {
-            first_failure_ms_ = now;
+        if (tracker->first_failure_ms == 0) {
+            tracker->first_failure_ms = now;
         }
-        auth_failure_count_++;
-        
-        LOGW("AUTH", "Failed login attempt %d/%d", auth_failure_count_, MAX_AUTH_FAILURES);
-        
+        tracker->failures++;
+
+        LOGW("AUTH", "Failed login attempt %d/%d from %s",
+             tracker->failures, MAX_AUTH_FAILURES, client_ip.toString().c_str());
+
         // Always delay on failure (slows down brute-force)
         delay(AUTH_FAIL_DELAY_MS);
-        
+
         // Check if we should lock out
-        if (auth_failure_count_ >= MAX_AUTH_FAILURES) {
-            auth_locked_until_ms_ = now + AUTH_LOCKOUT_MS;
-            LOGE("AUTH", "Too many failures! Locked out for %ds.", AUTH_LOCKOUT_MS / 1000);
-            server_.send(429, "text/plain", "Too many failed attempts. Locked out for 60 seconds.");
+        if (tracker->failures >= MAX_AUTH_FAILURES) {
+            tracker->locked_until_ms = now + AUTH_LOCKOUT_MS;
+            LOGE("AUTH", "IP %s locked out for %ds (repeated failures).",
+                 client_ip.toString().c_str(), AUTH_LOCKOUT_MS / 1000);
+            server_.send(429, "text/plain", "Too many failed attempts from your IP. Locked out for 25 seconds.");
             return false;
         }
-        
+
         server_.requestAuthentication(BASIC_AUTH, "SolarDiverter");
         return false;
     }
-    
-    // Successful login - reset failure count
-    if (auth_failure_count_ > 0) {
-        LOGI("AUTH", "Successful login after %d failures.", auth_failure_count_);
-        auth_failure_count_ = 0;
-        first_failure_ms_ = 0;
+
+    // Successful login - reset failure count for this IP
+    if (tracker->failures > 0) {
+        LOGI("AUTH", "Successful login from %s after %d failures.",
+             client_ip.toString().c_str(), tracker->failures);
+        tracker->failures = 0;
+        tracker->first_failure_ms = 0;
     }
-    
+
     return true;
 }
 
@@ -177,9 +226,9 @@ void HTTPServer::sanitizeString(char* str, size_t max_len) {
 void HTTPServer::begin(WiFiManager* wifi_mgr) {
     wifi_mgr_ = wifi_mgr;
     
-    // Configurar servidor para recolher headers críticos
-    const char* headerkeys[] = {"Host", "User-Agent", "Cookie", "Accept-Encoding"};
-    server_.collectHeaders(headerkeys, 4);
+    // Configurar servidor para recolher headers críticos (incl. headers de segurança v2.0)
+    const char* headerkeys[] = {"Host", "User-Agent", "Cookie", "Accept-Encoding", "X-SolarDiverter", "X-MD5", "Content-Type"};
+    server_.collectHeaders(headerkeys, 7);
 
     server_.on("/", [this]() { handleRoot(); });
     server_.on("/status", [this]() { if (!checkAuth()) return; handleStatus(); });
@@ -331,6 +380,9 @@ void HTTPServer::begin(WiFiManager* wifi_mgr) {
         if (ota_auth_failed_) {
             ota_auth_failed_ = false;  // Reset flag
             server_.send(401, "application/json", "{\"status\":\"error\",\"message\":\"Unauthorized\"}");
+        } else if (!ota_fw_upload_started_) {
+            // v2.0: POST sem ficheiro não reinicia o dispositivo
+            server_.send(400, "application/json", "{\"status\":\"error\",\"message\":\"No file received\"}");
         } else if (Update.hasError()) {
             server_.send(500, "application/json", "{\"status\":\"error\",\"message\":\"Update failed\"}");
         } else {
@@ -339,6 +391,12 @@ void HTTPServer::begin(WiFiManager* wifi_mgr) {
             ESP.restart();
         }
     }, [this]() {
+        // v2.0: o WebServer também invoca o handler de upload pelo caminho RAW
+        // (canRaw=true quando há ufn) para POSTs sem multipart. Nesse caminho
+        // server_.upload() é inválido e upload.status lê memória indefinida
+        // (podia valer UPLOAD_FILE_START e iniciar um flash fantasma).
+        if (!server_.header("Content-Type").startsWith("multipart/")) return;
+        
         // Handler de upload (chamado múltiplas vezes durante o upload)
         HTTPUpload& upload = server_.upload();
         
@@ -353,7 +411,18 @@ void HTTPServer::begin(WiFiManager* wifi_mgr) {
                 Update.abort();
                 return;
             }
+            // v2.0 build 6: com auth DESATIVADA o upload é permitido (bootstrap
+            // remoto de UIs antigas pré-v2.0 via DNS). Com auth ATIVA, o
+            // checkAuth() acima já validou as credenciais Basic.
             LOGI("OTA", "Update starting: %s", upload.filename.c_str());
+            
+            // v2.0: verificação de integridade MD5 quando o cliente envia X-MD5
+            String md5 = server_.header("X-MD5");
+            if (md5.length() == 32) {
+                Update.setMD5(md5.c_str());
+                LOGI("OTA", "MD5 verification enabled");
+            }
+            ota_fw_upload_started_ = true;
             
             // Iniciar update com tamanho máximo disponível
             if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
@@ -386,6 +455,9 @@ void HTTPServer::begin(WiFiManager* wifi_mgr) {
         if (ota_auth_failed_) {
             ota_auth_failed_ = false;  // Reset flag
             server_.send(401, "application/json", "{\"status\":\"error\",\"message\":\"Unauthorized\"}");
+        } else if (!ota_spiffs_upload_started_) {
+            // v2.0: POST sem ficheiro não reinicia o dispositivo
+            server_.send(400, "application/json", "{\"status\":\"error\",\"message\":\"No file received\"}");
         } else if (Update.hasError()) {
             server_.send(500, "application/json", "{\"status\":\"error\",\"message\":\"SPIFFS Update failed\"}");
         } else {
@@ -394,6 +466,9 @@ void HTTPServer::begin(WiFiManager* wifi_mgr) {
             ESP.restart();
         }
     }, [this]() {
+        // v2.0: guard contra o caminho RAW (POST sem multipart) — ver comentário no /update
+        if (!server_.header("Content-Type").startsWith("multipart/")) return;
+        
         HTTPUpload& upload = server_.upload();
         
         // Skip all processing if auth already failed
@@ -406,7 +481,18 @@ void HTTPServer::begin(WiFiManager* wifi_mgr) {
                 Update.abort();
                 return;
             }
+            // v2.0 build 6: com auth DESATIVADA o upload é permitido (bootstrap
+            // remoto de UIs antigas pré-v2.0 via DNS). Com auth ATIVA, o
+            // checkAuth() acima já validou as credenciais Basic.
             LOGI("OTA", "SPIFFS Update starting: %s", upload.filename.c_str());
+            
+            // v2.0: verificação de integridade MD5 quando o cliente envia X-MD5
+            String md5 = server_.header("X-MD5");
+            if (md5.length() == 32) {
+                Update.setMD5(md5.c_str());
+                LOGI("OTA", "MD5 verification enabled");
+            }
+            ota_spiffs_upload_started_ = true;
             
             // Initialize SPIFFS update (U_SPIFFS for filesystem partition)
             if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_SPIFFS)) {
@@ -775,7 +861,8 @@ void HTTPServer::begin(WiFiManager* wifi_mgr) {
         int duration_min = doc["duration_min"] | 0;
         int duty_pct = doc["duty_pct"] | (int)g_system_state.boost_duty_pct;
         
-        if (duration_min <= 0) {
+        // v2.0 fix: duty 0% = boost sem efeito — tratar como cancelamento
+        if (duration_min <= 0 || duty_pct <= 0) {
             // Cancel boost — restore previous mode for all channels in BOOST
             for (uint8_t i = 0; i < 4; i++) {
                 if (g_config.pwm.channels[i].enabled && g_config.pwm.channels[i].mode == LoadMode::BOOST) {
@@ -788,6 +875,9 @@ void HTTPServer::begin(WiFiManager* wifi_mgr) {
             }
             g_system_state.boost_active = false;
             g_system_state.boost_duty = 0;
+            // v2.0 fix: persistir os modos restaurados (evita canais presos em BOOST no reboot)
+            g_system_state.config_dirty = true;
+            g_system_state.config_dirty_time = millis();
             server_.send(200, "application/json", "{\"status\":\"ok\",\"message\":\"Boost cancelled\"}");
             return;
         }
@@ -805,6 +895,12 @@ void HTTPServer::begin(WiFiManager* wifi_mgr) {
         g_system_state.boost_duration_min = (uint16_t)duration_min;  // sync so MQTT state shows correct duration
         g_system_state.boost_duty_pct = (uint8_t)duty_pct;  // store original % (no rounding loss)
         g_system_state.boost_duty = (duty_pct * 255) / 100;
+        
+        // Persistir potência/duração globais do Boost (sobrevivem a reboot)
+        g_config.boost_duty_pct = (uint8_t)duty_pct;
+        g_config.boost_duration_min = (uint16_t)duration_min;
+        g_system_state.config_dirty = true;
+        g_system_state.config_dirty_time = millis();
         
         // SYNC: Mirror BOOST to Channel 1 (Channel 1 is the legacy/primary channel)
         if (g_config.pwm.channels[0].enabled) {
@@ -948,6 +1044,7 @@ void HTTPServer::handleStatus() {
     doc["source_type"] = g_config.source.type;
     doc["source_ip"] = g_config.source.ip;
     doc["profile_id"] = g_config.source.profile_id;
+    doc["sems_plant_id"] = g_config.source.sems_plant_id;
 
     // Secondary PV sources status (PRO)
     doc["source_pv1_enabled"] = g_config.source_pv1_enabled;
@@ -981,6 +1078,10 @@ void HTTPServer::handleStatus() {
         batt["power_w"] = last_state_.power.battery_power_w;
         batt["error"]   = last_state_.power.ac_battery_error;
     }
+
+    // Load Meter status (PRO)
+    doc["load_meter_enabled"]       = g_config.load_meter_enabled;
+    doc["load_power_from_meter"]    = last_state_.power.load_power_from_meter;
     doc["schedule_active"] = last_state_.schedule_active;
     doc["min_temp_safety_active"] = last_state_.min_temp_safety_active;
     doc["data_timeout"] = last_state_.data_timeout;  // True if no data for 30s
@@ -1145,6 +1246,7 @@ void HTTPServer::handleConfig() {
     doc["ntp_server"] = g_config.ntp_server;
     doc["timezone"] = g_config.timezone;
     doc["language"] = g_config.language;
+    doc["ui_theme"] = g_config.ui_theme;
     
     // All 4 schedules configurable regardless of PRO status
     int maxSched = 4;
@@ -1161,6 +1263,7 @@ void HTTPServer::handleConfig() {
         s["temp_max"] = g_config.schedules[i].temp_max;
         s["days"] = g_config.schedules[i].days;
         s["use_temp_sensor"] = g_config.schedules[i].use_temp_sensor;
+        s["use_auto_on_tmax"] = g_config.schedules[i].use_auto_on_tmax;
         s["channel_id"] = g_config.schedules[i].channel_id;
     }
 
@@ -1182,6 +1285,11 @@ void HTTPServer::handleConfig() {
         doc["shelly_3em_diverter_phase"] = g_config.shelly_3em.diverter_phase;
         doc["shelly_3em_diverter_phase_max_w"] = g_config.shelly_3em.diverter_phase_max_w;
         doc["shelly_3em_phase_protection"] = g_config.shelly_3em.phase_protection_enabled;
+        // Aliases for Shelly Pro 3EM Gen2/Gen3 UI section (shares same config struct)
+        doc["shelly_pro_3em_phase_mode"] = static_cast<int>(g_config.shelly_3em.phase_mode);
+        doc["shelly_pro_3em_diverter_phase"] = g_config.shelly_3em.diverter_phase;
+        doc["shelly_pro_3em_diverter_phase_max_w"] = g_config.shelly_3em.diverter_phase_max_w;
+        doc["shelly_pro_3em_phase_protection"] = g_config.shelly_3em.phase_protection_enabled;
     }
     doc["onofre_han_ip"] = g_config.onofre_han.ip;
     doc["onofre_han_enabled"] = g_config.onofre_han.enabled;
@@ -1212,6 +1320,9 @@ void HTTPServer::handleConfig() {
     source["use_32bit_registers"] = g_config.source.use_32bit_registers;
     source["swap_words"] = g_config.source.swap_words;
     source["soc_scale_10"] = g_config.source.soc_scale_10;
+    source["use_solarman_v5"] = g_config.source.use_solarman_v5;
+    source["logger_sn"] = g_config.source.logger_sn;
+    source["sems_plant_id"] = g_config.source.sems_plant_id;
     source["rx_pin"] = g_config.source.rx_pin;
     source["tx_pin"] = g_config.source.tx_pin;
     source["de_pin"] = g_config.source.de_pin;
@@ -1252,6 +1363,12 @@ void HTTPServer::handleConfig() {
         JsonObject o = doc["source_battery"].to<JsonObject>();
         ConfigManager::saveSourceToJson(o, g_config.source_battery);
     }
+
+    // Load Meter (PRO)
+    doc["load_meter_enabled"]  = g_config.load_meter_enabled;
+    doc["load_meter_ip"]       = g_config.load_meter_ip;
+    doc["load_meter_username"] = g_config.load_meter_username;
+    doc["load_meter_password"] = strlen(g_config.load_meter_password) > 0 ? "********" : "";
 
     // Modbus fields (legacy)
     doc["modbus_baud"] = g_config.inversor.baud_rate;
@@ -1347,6 +1464,7 @@ void HTTPServer::handleConfig() {
     sensors["extra4_name"] = g_config.sensors.extra4_name;
     sensors["extra5_id"] = g_config.sensors.extra5_id;
     sensors["extra5_name"] = g_config.sensors.extra5_name;
+    sensors["one_wire_pin"] = g_config.sensors.one_wire_pin;
     sensors["triac_max_temp"] = g_config.sensors.triac_max_temp;
 
     // Min temp safety settings
@@ -1354,6 +1472,7 @@ void HTTPServer::handleConfig() {
     doc["min_temp_water"] = g_config.min_temp_water;
     doc["min_temp_hysteresis"] = g_config.min_temp_hysteresis;
     doc["min_temp_pwm"] = (g_config.min_temp_pwm * 100 + 127) / 255;
+    doc["min_temp_override_all"] = g_config.min_temp_override_all;
 
     // Temperature band control settings
     doc["auto_temp_band_enabled"] = g_config.auto_temp_band_enabled;
@@ -1422,25 +1541,61 @@ void HTTPServer::handleConfigPost() {
         DeserializationError error = deserializeJson(doc, server_.arg("plain"));
         
         if (!error) {
-            strlcpy(g_config.device_name, doc["device_name"] | g_config.device_name, sizeof(g_config.device_name));
-            strlcpy(g_config.ntp_server, doc["ntp_server"] | g_config.ntp_server, sizeof(g_config.ntp_server));
+            {
+                // v2.0: sanitizar campos de texto renderizados na UI (XSS)
+                char tmp[64];
+                strlcpy(tmp, doc["device_name"] | g_config.device_name, sizeof(tmp));
+                sanitizeString(tmp, sizeof(tmp));
+                strlcpy(g_config.device_name, tmp, sizeof(g_config.device_name));
+            }
+            {
+                char tmp[64];
+                strlcpy(tmp, doc["ntp_server"] | g_config.ntp_server, sizeof(tmp));
+                sanitizeString(tmp, sizeof(tmp));
+                strlcpy(g_config.ntp_server, tmp, sizeof(g_config.ntp_server));
+            }
             strlcpy(g_config.timezone, doc["timezone"] | g_config.timezone, sizeof(g_config.timezone));
             strlcpy(g_config.language, doc["language"] | g_config.language, sizeof(g_config.language));
+            if (!doc["ui_theme"].isNull()) {
+                const char* th = doc["ui_theme"];
+                if (strcmp(th, "light") == 0 || strcmp(th, "dark") == 0) {
+                    strlcpy(g_config.ui_theme, th, sizeof(g_config.ui_theme));
+                }
+            }
             
-            // Auth config
-            if (!doc["auth_enabled"].isNull()) g_config.auth.enabled = doc["auth_enabled"].as<bool>();
-            if (!doc["auth_username"].isNull()) strlcpy(g_config.auth.username, doc["auth_username"], sizeof(g_config.auth.username));
+            // Auth config (v2.0: validação de segurança)
+            bool wantAuthEnabled = doc["auth_enabled"] | g_config.auth.enabled;
+            if (!doc["auth_username"].isNull()) {
+                char tmp[32];
+                strlcpy(tmp, doc["auth_username"], sizeof(tmp));
+                sanitizeString(tmp, sizeof(tmp));
+                strlcpy(g_config.auth.username, tmp, sizeof(g_config.auth.username));
+            }
             if (!doc["auth_password"].isNull()) {
                 const char* pw = doc["auth_password"];
                 // Only update if not the placeholder
                 if (strcmp(pw, "********") != 0) {
+                    if (strlen(pw) < 8) {
+                        server_.send(400, "application/json", "{\"status\":\"error\",\"message\":\"Password must be at least 8 characters\"}");
+                        return;
+                    }
                     strlcpy(g_config.auth.password, pw, sizeof(g_config.auth.password));
                 }
             }
+            if (wantAuthEnabled && strlen(g_config.auth.password) == 0) {
+                server_.send(400, "application/json", "{\"status\":\"error\",\"message\":\"Define a password before enabling authentication\"}");
+                return;
+            }
+            g_config.auth.enabled = wantAuthEnabled;
 
             // DuckDNS config
             if (!doc["duckdns_enabled"].isNull()) g_config.duckdns.enabled = doc["duckdns_enabled"].as<bool>();
-            if (!doc["duckdns_subdomain"].isNull()) strlcpy(g_config.duckdns.subdomain, doc["duckdns_subdomain"], sizeof(g_config.duckdns.subdomain));
+            if (!doc["duckdns_subdomain"].isNull()) {
+                char tmp[48];
+                strlcpy(tmp, doc["duckdns_subdomain"], sizeof(tmp));
+                sanitizeString(tmp, sizeof(tmp));
+                strlcpy(g_config.duckdns.subdomain, tmp, sizeof(g_config.duckdns.subdomain));
+            }
             if (!doc["duckdns_token"].isNull()) {
                 const char* tk = doc["duckdns_token"];
                 if (strlen(tk) > 0) {
@@ -1464,6 +1619,7 @@ void HTTPServer::handleConfigPost() {
                     g_config.schedules[i].temp_max = sched[i]["temp_max"] | 60.0f;
                     g_config.schedules[i].days = sched[i]["days"] | 0x7F;
                     g_config.schedules[i].use_temp_sensor = sched[i]["use_temp_sensor"] | true;
+                    g_config.schedules[i].use_auto_on_tmax = sched[i]["use_auto_on_tmax"] | false;
                     g_config.schedules[i].channel_id = sched[i]["channel_id"] | 0;
                 }
             }
@@ -1497,16 +1653,32 @@ void HTTPServer::handleConfigPost() {
             g_config.shelly_3em.enabled = doc["shelly_3em_enabled"] | g_config.shelly_3em.enabled;
             
             // Shelly 3EM Phase Configuration (always configurable)
+            // Accepts both shelly_3em_* (classic 3EM) and shelly_pro_3em_* (Pro Gen2/Gen3) keys
             {
-                if (!doc["shelly_3em_phase_mode"].isNull()) {
-                    int mode = doc["shelly_3em_phase_mode"].as<int>();
-                    if (mode >= 0 && mode <= 4) {
-                        g_config.shelly_3em.phase_mode = static_cast<PhaseCalcMode>(mode);
-                    }
+                // phase_mode: prefer shelly_pro_3em key if present, fall back to shelly_3em key
+                const auto& pmPro = doc["shelly_pro_3em_phase_mode"];
+                const auto& pmStd = doc["shelly_3em_phase_mode"];
+                int mode = -1;
+                if (!pmPro.isNull()) mode = pmPro.as<int>();
+                else if (!pmStd.isNull()) mode = pmStd.as<int>();
+                if (mode >= 0 && mode <= 4) {
+                    g_config.shelly_3em.phase_mode = static_cast<PhaseCalcMode>(mode);
                 }
-                g_config.shelly_3em.diverter_phase = doc["shelly_3em_diverter_phase"] | g_config.shelly_3em.diverter_phase;
-                g_config.shelly_3em.diverter_phase_max_w = doc["shelly_3em_diverter_phase_max_w"] | g_config.shelly_3em.diverter_phase_max_w;
-                g_config.shelly_3em.phase_protection_enabled = doc["shelly_3em_phase_protection"] | g_config.shelly_3em.phase_protection_enabled;
+                // diverter_phase
+                if (!doc["shelly_pro_3em_diverter_phase"].isNull())
+                    g_config.shelly_3em.diverter_phase = doc["shelly_pro_3em_diverter_phase"].as<int>();
+                else
+                    g_config.shelly_3em.diverter_phase = doc["shelly_3em_diverter_phase"] | g_config.shelly_3em.diverter_phase;
+                // diverter_phase_max_w
+                if (!doc["shelly_pro_3em_diverter_phase_max_w"].isNull())
+                    g_config.shelly_3em.diverter_phase_max_w = doc["shelly_pro_3em_diverter_phase_max_w"].as<int>();
+                else
+                    g_config.shelly_3em.diverter_phase_max_w = doc["shelly_3em_diverter_phase_max_w"] | g_config.shelly_3em.diverter_phase_max_w;
+                // phase_protection_enabled
+                if (!doc["shelly_pro_3em_phase_protection"].isNull())
+                    g_config.shelly_3em.phase_protection_enabled = doc["shelly_pro_3em_phase_protection"].as<bool>();
+                else
+                    g_config.shelly_3em.phase_protection_enabled = doc["shelly_3em_phase_protection"] | g_config.shelly_3em.phase_protection_enabled;
             }
 
             strlcpy(g_config.onofre_han.ip, doc["onofre_han_ip"] | g_config.onofre_han.ip, sizeof(g_config.onofre_han.ip));
@@ -1548,6 +1720,9 @@ void HTTPServer::handleConfigPost() {
                 if (!source["use_32bit_registers"].isNull()) g_config.source.use_32bit_registers = source["use_32bit_registers"].as<bool>();
                 if (!source["swap_words"].isNull()) g_config.source.swap_words = source["swap_words"].as<bool>();
                 if (!source["soc_scale_10"].isNull()) g_config.source.soc_scale_10 = source["soc_scale_10"].as<bool>();
+                if (!source["use_solarman_v5"].isNull()) g_config.source.use_solarman_v5 = source["use_solarman_v5"].as<bool>();
+                if (!source["logger_sn"].isNull()) g_config.source.logger_sn = source["logger_sn"].as<uint32_t>();
+                if (!source["sems_plant_id"].isNull()) strlcpy(g_config.source.sems_plant_id, source["sems_plant_id"], sizeof(g_config.source.sems_plant_id));
                 g_config.source.rx_pin = source["rx_pin"] | g_config.source.rx_pin;
                 g_config.source.tx_pin = source["tx_pin"] | g_config.source.tx_pin;
                 g_config.source.de_pin = source["de_pin"] | g_config.source.de_pin;
@@ -1597,6 +1772,17 @@ void HTTPServer::handleConfigPost() {
             if (doc["source_battery"].is<JsonObject>()) {
                 ConfigManager::loadSourceFromJson(doc["source_battery"].as<JsonObject>(), g_config.source_battery);
             }
+
+            // Load Meter (PRO)
+            if (!doc["load_meter_enabled"].isNull())
+                g_config.load_meter_enabled = doc["load_meter_enabled"].as<bool>();
+            if (!doc["load_meter_ip"].isNull())
+                strlcpy(g_config.load_meter_ip, doc["load_meter_ip"] | "", sizeof(g_config.load_meter_ip));
+            if (!doc["load_meter_username"].isNull())
+                strlcpy(g_config.load_meter_username, doc["load_meter_username"] | "", sizeof(g_config.load_meter_username));
+            if (!doc["load_meter_password"].isNull() &&
+                strcmp(doc["load_meter_password"] | "", "********") != 0)
+                strlcpy(g_config.load_meter_password, doc["load_meter_password"], sizeof(g_config.load_meter_password));
             
             // Also handle top-level profile_id (from JS form)
             if (!doc["profile_id"].isNull()) {
@@ -1709,7 +1895,13 @@ void HTTPServer::handleConfigPost() {
                     int idx = ch["channel"] | (int)i;
                     if (idx >= 0 && idx < 4) {
                         if (!ch["enabled"].isNull()) g_config.pwm.channels[idx].enabled = ch["enabled"].as<bool>();
-                        if (!ch["name"].isNull()) strlcpy(g_config.pwm.channels[idx].name, ch["name"], sizeof(g_config.pwm.channels[idx].name));
+                        if (!ch["name"].isNull()) {
+                            // v2.0: sanitizar nomes de canal (renderizados na UI)
+                            char tmp[32];
+                            strlcpy(tmp, ch["name"], sizeof(tmp));
+                            sanitizeString(tmp, sizeof(tmp));
+                            strlcpy(g_config.pwm.channels[idx].name, tmp, sizeof(g_config.pwm.channels[idx].name));
+                        }
                         if (!ch["frequency"].isNull()) {
                             float freq = ch["frequency"].as<float>();
                             if (freq > 0) {
@@ -1803,17 +1995,24 @@ void HTTPServer::handleConfigPost() {
                 if (sensors.containsKey("water_id")) strlcpy(g_config.sensors.water_id, sensors["water_id"] | "", sizeof(g_config.sensors.water_id));
                 if (sensors.containsKey("triac_id")) strlcpy(g_config.sensors.triac_id, sensors["triac_id"] | "", sizeof(g_config.sensors.triac_id));
                 if (sensors.containsKey("env_id")) strlcpy(g_config.sensors.env_id, sensors["env_id"] | "", sizeof(g_config.sensors.env_id));
-                if (sensors.containsKey("env_name")) strlcpy(g_config.sensors.env_name, sensors["env_name"] | "", sizeof(g_config.sensors.env_name));
+                if (sensors.containsKey("env_name")) { char tmp[32]; strlcpy(tmp, sensors["env_name"] | "", sizeof(tmp)); sanitizeString(tmp, sizeof(tmp)); strlcpy(g_config.sensors.env_name, tmp, sizeof(g_config.sensors.env_name)); }
                 if (sensors.containsKey("extra_id")) strlcpy(g_config.sensors.extra_id, sensors["extra_id"] | "", sizeof(g_config.sensors.extra_id));
-                if (sensors.containsKey("extra_name")) strlcpy(g_config.sensors.extra_name, sensors["extra_name"] | "", sizeof(g_config.sensors.extra_name));
+                if (sensors.containsKey("extra_name")) { char tmp[32]; strlcpy(tmp, sensors["extra_name"] | "", sizeof(tmp)); sanitizeString(tmp, sizeof(tmp)); strlcpy(g_config.sensors.extra_name, tmp, sizeof(g_config.sensors.extra_name)); }
                 if (sensors.containsKey("extra2_id")) strlcpy(g_config.sensors.extra2_id, sensors["extra2_id"] | "", sizeof(g_config.sensors.extra2_id));
-                if (sensors.containsKey("extra2_name")) strlcpy(g_config.sensors.extra2_name, sensors["extra2_name"] | "", sizeof(g_config.sensors.extra2_name));
+                if (sensors.containsKey("extra2_name")) { char tmp[32]; strlcpy(tmp, sensors["extra2_name"] | "", sizeof(tmp)); sanitizeString(tmp, sizeof(tmp)); strlcpy(g_config.sensors.extra2_name, tmp, sizeof(g_config.sensors.extra2_name)); }
                 if (sensors.containsKey("extra3_id")) strlcpy(g_config.sensors.extra3_id, sensors["extra3_id"] | "", sizeof(g_config.sensors.extra3_id));
-                if (sensors.containsKey("extra3_name")) strlcpy(g_config.sensors.extra3_name, sensors["extra3_name"] | "", sizeof(g_config.sensors.extra3_name));
+                if (sensors.containsKey("extra3_name")) { char tmp[32]; strlcpy(tmp, sensors["extra3_name"] | "", sizeof(tmp)); sanitizeString(tmp, sizeof(tmp)); strlcpy(g_config.sensors.extra3_name, tmp, sizeof(g_config.sensors.extra3_name)); }
                 if (sensors.containsKey("extra4_id")) strlcpy(g_config.sensors.extra4_id, sensors["extra4_id"] | "", sizeof(g_config.sensors.extra4_id));
-                if (sensors.containsKey("extra4_name")) strlcpy(g_config.sensors.extra4_name, sensors["extra4_name"] | "", sizeof(g_config.sensors.extra4_name));
+                if (sensors.containsKey("extra4_name")) { char tmp[32]; strlcpy(tmp, sensors["extra4_name"] | "", sizeof(tmp)); sanitizeString(tmp, sizeof(tmp)); strlcpy(g_config.sensors.extra4_name, tmp, sizeof(g_config.sensors.extra4_name)); }
                 if (sensors.containsKey("extra5_id")) strlcpy(g_config.sensors.extra5_id, sensors["extra5_id"] | "", sizeof(g_config.sensors.extra5_id));
-                if (sensors.containsKey("extra5_name")) strlcpy(g_config.sensors.extra5_name, sensors["extra5_name"] | "", sizeof(g_config.sensors.extra5_name));
+                if (sensors.containsKey("extra5_name")) { char tmp[32]; strlcpy(tmp, sensors["extra5_name"] | "", sizeof(tmp)); sanitizeString(tmp, sizeof(tmp)); strlcpy(g_config.sensors.extra5_name, tmp, sizeof(g_config.sensors.extra5_name)); }
+                if (sensors.containsKey("one_wire_pin")) {
+                    uint8_t pin = sensors["one_wire_pin"].as<uint8_t>();
+                    if (pin != 2 && pin != 18 && pin != 19 && pin != 23) pin = 2;
+                    g_config.sensors.one_wire_pin = pin;
+                    extern SystemCore system_core;
+                    system_core.getTempSensor().setOneWirePin(pin);
+                }
                 if (!sensors["triac_max_temp"].isNull()) g_config.sensors.triac_max_temp = sensors["triac_max_temp"].as<float>();
             }
 
@@ -1824,6 +2023,24 @@ void HTTPServer::handleConfigPost() {
             if (!doc["min_temp_pwm"].isNull()) {
                 int pwmPct = doc["min_temp_pwm"].as<int>();
                 g_config.min_temp_pwm = (pwmPct * 255) / 100;
+            }
+            if (!doc["min_temp_override_all"].isNull()) g_config.min_temp_override_all = doc["min_temp_override_all"].as<bool>();
+
+            // Boost global (painel Boost / HA) — persistido para sobreviver a reboot
+            if (!doc["boost_duty_pct"].isNull()) {
+                int v = doc["boost_duty_pct"].as<int>();
+                if (v >= 0 && v <= 100) {
+                    g_config.boost_duty_pct = (uint8_t)v;
+                    g_system_state.boost_duty_pct = (uint8_t)v;
+                    g_system_state.boost_duty = (v * 255) / 100;
+                }
+            }
+            if (!doc["boost_duration_min"].isNull()) {
+                int v = doc["boost_duration_min"].as<int>();
+                if (v >= 0 && v <= 480) {
+                    g_config.boost_duration_min = (uint16_t)v;
+                    g_system_state.boost_duration_min = (uint16_t)v;
+                }
             }
 
             // Temperature band control settings
@@ -1914,17 +2131,8 @@ void HTTPServer::handleScan() {
 }
 
 void HTTPServer::handleScanSensors() {
-    // This is handled by system_core indirectly or I access the driver if I can.
-    // For clean architecture, I'll return the list of found sensors from the global state 
-    // or call a dedicated function if I had one. 
-    // For now, let's assume we can get it from TemperatureSensor driver instance if it were global,
-    // but SystemCore owns it.
-    // Cleaner: system_core exposes a JSON method for this.
-    // Hack: extern SystemCore, fetch driver.
-    
-    // Better: SystemCore::getFoundSensorsJson()
     extern SystemCore system_core;
-    String json = system_core.getSensorsJson();
+    String json = system_core.rescanSensors();
     server_.send(200, "application/json", json);
 }
 
@@ -1932,6 +2140,13 @@ void HTTPServer::handleScanSensors() {
 static unsigned long g_setup_restart_time = 0;
 
 void HTTPServer::handleSetupConfig() {
+    extern SystemState g_system_state;
+    // v2.0: configuração de WiFi só é aceite em modo SETUP (AP).
+    // Em modo normal a Rede/credenciais mudam-se via POST /config autenticado.
+    if (g_system_state.mode != OperationMode::SETUP) {
+        server_.send(403, "application/json", "{\"status\":\"error\",\"message\":\"Available in SETUP mode only\"}");
+        return;
+    }
     if (server_.hasArg("plain")) {
         JsonDocument doc;
         DeserializationError error = deserializeJson(doc, server_.arg("plain"));

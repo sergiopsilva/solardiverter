@@ -1,6 +1,7 @@
 
 #include <FS.h>
 #include <SPIFFS.h>
+#include <ArduinoJson.h>
 #include "nvs_config.h"
 
 void debugPrintConfigFile() {
@@ -15,11 +16,30 @@ void debugPrintConfigFile() {
         Serial.println("❌ Falha ao abrir /config.json");
         return;
     }
-    Serial.println("📄 Conteúdo de /config.json:");
-    while (f.available()) {
-        Serial.write(f.read());
-    }
+    JsonDocument doc;
+    DeserializationError err = deserializeJson(doc, f);
     f.close();
+    if (err) {
+        Serial.println("⚠️ config.json ilegível (sem dump)");
+        return;
+    }
+    // v2.0: mascarar segredos antes de imprimir (segurança)
+    const char* top_secrets[] = {"wifi_pass", "wifi_pass_backup", "mqtt_password",
+                                 "auth_password", "duckdns_token", "load_meter_password"};
+    for (const char* k : top_secrets) {
+        if (doc[k].is<const char*>()) doc[k] = "********";
+    }
+    const char* src_keys[] = {"source", "source_pv1", "source_pv2", "source_battery"};
+    for (const char* sk : src_keys) {
+        if (doc[sk].is<JsonObject>()) {
+            if (doc[sk]["password"].is<const char*>()) doc[sk]["password"] = "********";
+            if (doc[sk]["mqtt_pass"].is<const char*>()) doc[sk]["mqtt_pass"] = "********";
+        }
+    }
+    Serial.println("📄 Conteúdo de /config.json (segredos mascarados):");
+    String out;
+    serializeJsonPretty(doc, out);
+    Serial.println(out);
 }
 #include "core/system_core.h"
 #include <SPIFFS.h>
@@ -176,7 +196,10 @@ void SystemCore::run() {
     // NTP re-sync a cada 24h para manter relógio preciso
     static uint32_t last_ntp_sync = 0;
     if (now - last_ntp_sync >= 86400000) { // 24 horas
-        configTime(0, 0, config_.ntp_server);
+        // configTzTime mantém o timezone configurado. configTime(0,0,...)
+        // repunha o TZ para UTC a cada re-sync (setTimeZone interno),
+        // o que fazia o relógio "desconfigurar" ~24h após o boot.
+        configTzTime(g_config.timezone, g_config.ntp_server);
         LOGI(TAG, "NTP re-sync triggered");
         last_ntp_sync = now;
     }
@@ -186,6 +209,7 @@ void SystemCore::run() {
         last_update_ms_ = now;
         handleButtonInput();
         updateSensors();
+        updateLoadMeter();
         updatePower();
         updateDisplay();
         updateMQTT();
@@ -267,6 +291,26 @@ void SystemCore::initHardware() {
             ConfigManager::save(g_config);
             config_ = g_config;
         }
+        // v2.0.x fix: restaurar potência/duração globais do Boost persistidas
+        // (painel Boost da UI + entidades HA). Antes viviam só em RAM com
+        // default fixo de 80% — o setting do utilizador perdia-se no reboot.
+        g_system_state.boost_duty_pct = g_config.boost_duty_pct;
+        g_system_state.boost_duration_min = g_config.boost_duration_min;
+        // v2.0 fix: curar canais presos em BOOST após reboot (boost é estado RAM).
+        // Se a config foi gravada durante um boost, os canais ficam em BOOST no
+        // flash; após reboot o prev-mode perde-se (OFF por defeito) e o canal
+        // nunca mais voltava a AUTO — sintoma: seletor em AUTO mas sem aquecer.
+        for (uint8_t bi = 0; bi < 4; bi++) {
+            if (g_config.pwm.channels[bi].enabled &&
+                g_config.pwm.channels[bi].mode == LoadMode::BOOST) {
+                LoadMode safe = (bi == 0) ? g_config.pwm.mode : LoadMode::AUTO;
+                LOGW(TAG, "CH%d stuck in BOOST after reboot — revert to mode %d", bi + 1, (int)safe);
+                g_config.pwm.channels[bi].mode = safe;
+                g_system_state.ch_boost_started_ms[bi] = 0;
+                g_system_state.config_dirty = true;
+                g_system_state.config_dirty_time = millis();
+            }
+        }
         // Log SSID lido do arquivo (sem password por segurança)
         Serial.print("[DEBUG] WiFi SSID: ");
         Serial.println(g_config.wifi.ssid);
@@ -280,6 +324,7 @@ void SystemCore::initHardware() {
     pwm_driver_.init(config_.pwm.frequency);
     
     // Sensores de temperatura
+    temp_sensor_.setOneWirePin(g_config.sensors.one_wire_pin);
     temp_sensor_.init();
     
     // LED de status
@@ -350,10 +395,8 @@ void SystemCore::initNetwork() {
                 LOGE(TAG, "NetBIOS setup failed");
             }
 
-            // Init NTP
-            configTime(0, 0, config_.ntp_server);
-            setenv("TZ", config_.timezone, 1);
-            tzset();
+            // Init NTP (configTzTime aplica o TZ configurado e inicia o SNTP)
+            configTzTime(config_.timezone, config_.ntp_server);
             LOGI(TAG, "NTP configured: Server=%s, TZ=%s", config_.ntp_server, config_.timezone);
 
         } else {
@@ -603,6 +646,11 @@ String SystemCore::getSensorsJson() {
     return json;
 }
 
+String SystemCore::rescanSensors() {
+    temp_sensor_.rescan();
+    return getSensorsJson();
+}
+
 void SystemCore::setupSource() {
     if (energy_source_ != nullptr) {
         delete energy_source_;
@@ -653,6 +701,81 @@ void SystemCore::setupSource() {
         } else {
             LOGE(TAG, "Failed to initialize battery source: %s", config_.source_battery.type);
         }
+    }
+}
+
+void SystemCore::updateLoadMeter() {
+    if (!g_config.load_meter_enabled || g_config.load_meter_ip[0] == '\0') {
+        load_meter_state_.valid = false;
+        return;
+    }
+
+    // Poll a cada 2 segundos
+    static uint32_t last_lm_poll = 0;
+    uint32_t now = millis();
+    if ((now - last_lm_poll) < 2000) return;
+    last_lm_poll = now;
+
+    // Tentar Gen2/Gen3 primeiro (RPC), depois Gen1 (/status)
+    bool parsed = false;
+    float power = 0.0f;
+
+    // Usa cliente fresco em cada tentativa para evitar estado sujo após 404/falha
+    auto tryParse = [&](const String& url, bool rpc) -> bool {
+        WiFiClient client;
+        client.setTimeout(1500);
+        HTTPClient http;
+        http.setTimeout(1500);
+        if (!http.begin(client, url)) { client.stop(); return false; }
+        if (g_config.load_meter_username[0] != '\0') {
+            http.setAuthorization(g_config.load_meter_username, g_config.load_meter_password);
+        }
+        int code = http.GET();
+        if (code != HTTP_CODE_OK) { http.end(); client.stop(); return false; }
+
+        JsonDocument doc;
+        if (deserializeJson(doc, http.getStream())) { http.end(); client.stop(); return false; }
+        http.end();
+        client.stop();
+
+        if (rpc) {
+            // Gen2/Gen3: switch:0.apower  or  pm1:0.apower
+            if (!doc["switch:0"]["apower"].isNull()) {
+                power = doc["switch:0"]["apower"].as<float>(); return true;
+            }
+            if (!doc["pm1:0"]["apower"].isNull()) {
+                power = doc["pm1:0"]["apower"].as<float>(); return true;
+            }
+            if (!doc["pm1:0"]["act_power"].isNull()) {
+                power = doc["pm1:0"]["act_power"].as<float>(); return true;
+            }
+        } else {
+            // Gen1: meters[0].power
+            if (doc["meters"].is<JsonArray>() && doc["meters"].size() >= 1) {
+                power = doc["meters"][0]["power"].as<float>(); return true;
+            }
+            // Gen1 EM (caso especial): emeters[0].power
+            if (doc["emeters"].is<JsonArray>() && doc["emeters"].size() >= 1) {
+                power = doc["emeters"][0]["power"].as<float>(); return true;
+            }
+        }
+        return false;
+    };
+
+    String base = "http://";
+    base += g_config.load_meter_ip;
+    parsed = tryParse(base + "/rpc/Shelly.GetStatus", true);
+    if (!parsed) parsed = tryParse(base + "/status", false);
+
+    if (parsed) {
+        load_meter_state_.power_w   = power;
+        load_meter_state_.valid     = true;
+        load_meter_state_.failures  = 0;
+        load_meter_state_.last_ok_ms = millis();
+        Serial.printf("[LoadMeter] %.1f W (real)\n", power);
+    } else {
+        if (load_meter_state_.failures < 255) load_meter_state_.failures++;
+        if (load_meter_state_.failures >= 3)  load_meter_state_.valid = false;
     }
 }
 
@@ -756,12 +879,13 @@ void SystemCore::updatePower() {
             energy_source_pv_[i]->loop();
             uint32_t lu = energy_source_pv_[i]->getLastUpdateMs();
             bool err = energy_source_pv_[i]->hasError();
-            bool fresh = (millis() - lu) < 60000;
+            // lu == 0 means never updated — not fresh until first successful poll
+            bool fresh = (lu != 0) && ((millis() - lu) < 60000);
             pv_pw[i] = energy_source_pv_[i]->getPvPower();
             pv_err[i] = err;
             pv_fresh_arr[i] = fresh;
             if (!err && fresh) {
-                pv_sum += pv_pw[i];
+                pv_sum += fabsf(pv_pw[i]);  // soma absoluta: garante PV positivo mesmo com leituras negativas
                 any_pv_active = true;
             }
         }
@@ -772,7 +896,8 @@ void SystemCore::updatePower() {
         g_system_state.power.pv1_fresh = pv_fresh_arr[0];
         g_system_state.power.pv2_fresh = pv_fresh_arr[1];
         if (any_pv_active) {
-            g_system_state.power.solar_production_w = pv_sum;
+            // Agrega (soma) os PV secundários ao PV já lido pela fonte principal
+            g_system_state.power.solar_production_w += pv_sum;
         }
     }
 
@@ -840,6 +965,10 @@ void SystemCore::updatePower() {
         g_config.pwm.mode = g_system_state.boost_prev_mode;
         g_system_state.pwm_mode = g_config.pwm.mode;
         LOGI(TAG, "Boost expired. Restored mode %d.", (int)g_config.pwm.mode);
+        // v2.0 fix: persistir os modos restaurados — senão o flash pode ficar
+        // com canais em BOOST gravados durante o boost e voltar preso no reboot
+        g_system_state.config_dirty = true;
+        g_system_state.config_dirty_time = millis();
     }
 
     // 2.6 Detecção de termostato saturado (termoacumulador cheio)
@@ -888,6 +1017,7 @@ void SystemCore::updatePower() {
 
     // 5. Estimate Load Consumption (per-channel sum using actual driver duty)
     //    Apenas canais activos contribuem; usa rated_load_w configurado por canal.
+    //    Se load meter externo estiver activo e com dados frescos (<5s), usa leitura real.
     float total_load_w = 0.0f;
     for (uint8_t i = 0; i < 4; i++) {
         if (g_config.pwm.channels[i].enabled) {
@@ -899,7 +1029,15 @@ void SystemCore::updatePower() {
             g_system_state.channel_power_now[i] = 0.0f;
         }
     }
-    g_system_state.power.load_power_w = total_load_w;
+
+    if (g_config.load_meter_enabled && load_meter_state_.valid &&
+        (millis() - load_meter_state_.last_ok_ms) < 5000) {
+        g_system_state.power.load_power_w = load_meter_state_.power_w;
+        g_system_state.power.load_power_from_meter = true;
+    } else {
+        g_system_state.power.load_power_w = total_load_w;
+        g_system_state.power.load_power_from_meter = false;
+    }
     
     // Note: power.last_update_ms is now set ONLY when source provides fresh data (above)
     // This allows load_control timeout detection to work correctly
@@ -1141,6 +1279,11 @@ void handleMQTTCommand(const char* command, const char* payload) {
         // HA Switch: payload = "ON" or "OFF"
         // Legacy: payload = "duration_min,duty_pct" e.g. "120,80" or just "0" to cancel
         if (strcmp(payload, "ON") == 0) {
+            // v2.0 fix: sem potência definida o boost só bloqueava o AUTO — ignorar
+            if (g_system_state.boost_duty_pct == 0) {
+                LOGW("MQTT", "Boost ON ignored: boost_power=0%% (set Boost Power first)");
+                return;
+            }
             // Activate boost — mirrors HTTP handler: also update channel configs
             if (!g_system_state.boost_active) {
                 g_system_state.boost_prev_mode = g_config.pwm.mode;
@@ -1173,6 +1316,9 @@ void handleMQTTCommand(const char* command, const char* payload) {
             }
             g_system_state.boost_active = false;
             g_system_state.boost_duty = 0;
+            // v2.0 fix: persistir os modos restaurados
+            g_system_state.config_dirty = true;
+            g_system_state.config_dirty_time = millis();
             LOGI("MQTT", "Boost OFF. Restored mode %d.", (int)g_config.pwm.mode);
         } else {
             // Legacy format: "duration_min,duty_pct" or "0" to cancel
@@ -1190,12 +1336,22 @@ void handleMQTTCommand(const char* command, const char* payload) {
                 duration_min = atoi(buf);
             }
             
-            if (duration_min <= 0) {
+            if (duration_min <= 0 || duty_pct <= 0) {
                 if (g_system_state.boost_active) {
                     g_config.pwm.mode = g_system_state.boost_prev_mode;
+                    // v2.0 fix: restaurar também os modos por canal (aqui faltava)
+                    for (uint8_t i = 0; i < 4; i++) {
+                        if (g_config.pwm.channels[i].enabled && g_config.pwm.channels[i].mode == LoadMode::BOOST) {
+                            g_config.pwm.channels[i].mode = g_system_state.ch_boost_prev_mode[i];
+                            g_system_state.ch_boost_started_ms[i] = 0;
+                        }
+                    }
                 }
                 g_system_state.boost_active = false;
                 g_system_state.boost_duty = 0;
+                // v2.0 fix: persistir os modos restaurados
+                g_system_state.config_dirty = true;
+                g_system_state.config_dirty_time = millis();
                 LOGI("MQTT", "Boost CANCELLED. Restored mode %d.", (int)g_config.pwm.mode);
             } else {
                 if (duty_pct < 0) duty_pct = 0;
@@ -1210,6 +1366,11 @@ void handleMQTTCommand(const char* command, const char* payload) {
                 g_system_state.boost_duty = (duty_pct * 255) / 100;
                 g_system_state.boost_duration_min = duration_min;
                 g_system_state.boost_duty_pct = duty_pct;
+                // Persistir potência/duração globais do Boost (sobrevivem a reboot)
+                g_config.boost_duty_pct = (uint8_t)duty_pct;
+                g_config.boost_duration_min = (uint16_t)duration_min;
+                g_system_state.config_dirty = true;
+                g_system_state.config_dirty_time = millis();
                 LOGI("MQTT", "Boost ACTIVATED: %d min at %d%%", duration_min, duty_pct);
             }
         }
@@ -1218,6 +1379,10 @@ void handleMQTTCommand(const char* command, const char* payload) {
         int val = atoi(payload);
         if (val >= 1 && val <= 480) {
             g_system_state.boost_duration_min = val;
+            // Persistir duração global do Boost (sobrevive a reboot)
+            g_config.boost_duration_min = (uint16_t)val;
+            g_system_state.config_dirty = true;
+            g_system_state.config_dirty_time = millis();
             // If boost is active, update end time and sync channels
             if (g_system_state.boost_active) {
                 g_system_state.boost_end_ms = millis() + (uint32_t)val * 60000;
@@ -1235,6 +1400,10 @@ void handleMQTTCommand(const char* command, const char* payload) {
         if (val >= 0 && val <= 100) {
             g_system_state.boost_duty_pct = val;
             g_system_state.boost_duty = (val * 255) / 100;
+            // Persistir potência global do Boost (sobrevive a reboot)
+            g_config.boost_duty_pct = (uint8_t)val;
+            g_system_state.config_dirty = true;
+            g_system_state.config_dirty_time = millis();
             // Sync to channels currently in BOOST mode
             for (uint8_t i = 0; i < 4; i++) {
                 if (g_config.pwm.channels[i].enabled && g_config.pwm.channels[i].mode == LoadMode::BOOST) {
