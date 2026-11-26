@@ -153,7 +153,7 @@ if %ERRORLEVEL% EQU 0 (
     echo Proximos passos:
     echo   1. O dispositivo criou um Access Point WiFi:
     echo      Nome: SolarDiverter-XXXXXX
-    echo      Password: 12345678
+    echo      
     echo.
     echo   2. Conecte-se a esse WiFi
     echo.

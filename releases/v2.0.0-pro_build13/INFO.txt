@@ -1,0 +1,55 @@
+========================================
+SolarDiverter PRO v2.0.0
+========================================
+
+Release Date: 2026-11-10
+Build: 2.0.0-pro-build13
+
+WHAT'S NEW IN BUILD 13 (vs build 12)
+------------------------------------
+- FIX — Boost continuava a nao memorizar com reboot/corte de energia
+  rapido: MQTT boost_power / boost_duration / boost (ativacao) e HTTP
+  /api/boost so marcavam a config como "dirty" e a gravacao acontecia
+  30 s depois. Um reboot ou corte de energia nessa janela descartava
+  as alteracoes e os valores voltavam ao estado anterior (80% / 60min
+  na primeira utilizacao).
+- Agora esses caminhos gravam o config.json IMEDIATAMENTE
+  (ConfigManager::save), mantendo o rate-limit interno de 2 s.
+- Testado no dispositivo: mudar via /api/boost + reboot imediato ->
+  valores mantidos apos o boot.
+
+WHAT'S NEW IN BUILD 12 (vs build 11)
+------------------------------------
+- FIX — Potencia do Boost voltava sempre a 80% apos reboot: agora e
+  persistida no config.json (campos globais boost_duty_pct e
+  boost_duration_min) e restaurada no arranque.
+- Persistencia em todos os caminhos: MQTT boost_power / boost_duration
+  / boost (ativacao), HTTP /api/boost e POST /config.
+- UI: os sliders do painel Boost gravam o valor mal mudam (onchange ->
+  POST /config) — nao e preciso ativar o Boost para guardar.
+
+FIRMWARE INFO
+-------------
+Version: 2.0.0 (build 13)
+Flash Usage: ~90.4% of 1.50 MB (OTA: 2x 1.5 MB app partitions)
+Platform: ESP32 (Espressif32)
+Framework: Arduino
+
+SPIFFS INFO
+-----------
+Size: 917504 bytes (896 KB)
+Partition: spiffs (Web UI files only, no config.json)
+Nota: o SPIFFS NAO mudou na build 13 — quem ja tem a build 12 instalada
+so precisa do firmware_pro.bin.
+
+FIRST BOOT BEHAVIOR
+-------------------
+After fresh install (erase_flash + write_flash):
+- Device creates WiFi AP: "SolarDiverter-Setup"
+- Password: solardiverter
+- Access: http://192.168.4.1
+- Configure WiFi in Setup tab
+
+CHANGES FROM v1.3.6
+--------------------
+See CHANGELOG.md (v2.0.0-pro sections — build 1 a 13)

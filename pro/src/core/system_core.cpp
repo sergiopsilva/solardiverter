@@ -228,7 +228,11 @@ void SystemCore::run() {
     pwm_driver_.update();
 
     // Flush dirty config to flash (throttled: save after 30s of no changes)
-    if (g_system_state.config_dirty && (millis() - g_system_state.config_dirty_time > 30000)) {
+    // config_dirty_time==0 significa "gravar JÁ" (usado pelos comandos MQTT
+    // que correm na task dedicada e não podem escrever flash directamente)
+    if (g_system_state.config_dirty &&
+        (g_system_state.config_dirty_time == 0 ||
+         (millis() - g_system_state.config_dirty_time > 30000))) {
         ConfigManager::save(g_config);
         g_system_state.config_dirty = false;
         LOGI(TAG, "Config saved to flash (throttled)");
@@ -415,13 +419,13 @@ void SystemCore::initNetwork() {
     // Inicializar HTTP server - Passando wifi_mgr para gerir scans
     http_server_.begin(&wifi_mgr_);
     
-    // Inicializar MQTT (se configurado)
+    // Inicializar MQTT (se configurado) — ligação em task dedicada (background)
+    // Não bloquear o arranque: se o broker estiver inacessível, connect() podia
+    // demorar 15-30s dentro de initServices().
     if (config_.mqtt.enabled) {
         mqtt_mgr_.init(config_.mqtt, config_.device_name);
         mqtt_mgr_.setCommandCallback(handleMQTTCommand);
-        if (mqtt_mgr_.connect()) {
-            g_system_state.mqtt_connected = true;
-        }
+        mqtt_mgr_.startTask();
     }
 }
 
@@ -814,6 +818,10 @@ void SystemCore::updatePower() {
         if (!source_error && data_fresh) {
             g_system_state.power.solar_production_w = energy_source_->getPvPower();
             g_system_state.power.grid_power_w = energy_source_->getGridPower();
+            // Leituras próprias da fonte principal (ex.: Shelly EM com 2 pinças:
+            // pinça 1 = rede, pinça 2 = PV) — expostas no bloco "Fonte de Dados" da UI
+            g_system_state.power.source_grid_w = energy_source_->getGridPower();
+            g_system_state.power.source_pv_w = energy_source_->getPvPower();
             g_system_state.power.battery_soc = energy_source_->getBatterySOC();
             
             float batt_power = energy_source_->getBatteryPower();
@@ -847,6 +855,16 @@ void SystemCore::updatePower() {
                      (millis() - source_last_update));
                 last_error_log = millis();
             }
+            // FIX (build 16+): fonte principal em erro => resetar as leituras da fonte
+            // principal a 0. Sem isto, o valor anterior ficava "preso" e o PV secundário
+            // (somado abaixo com `+= pv_sum`) acumulava indefinidamente, produzindo
+            // valores absurdos e crescentes (ex.: solar_power a subir para 600000+ W).
+            g_system_state.power.solar_production_w = 0.0f;
+            g_system_state.power.grid_power_w = 0.0f;
+            g_system_state.power.source_grid_w = 0.0f;
+            g_system_state.power.source_pv_w = 0.0f;
+            g_system_state.power.battery_power_w = 0.0f;
+            g_system_state.power.house_power_w = 0.0f;
         }
     } else {
         // No energy source configured (type == "none" or empty):
@@ -854,6 +872,8 @@ void SystemCore::updatePower() {
         if (strcmp(config_.source.type, "none") == 0 || strlen(config_.source.type) == 0) {
             g_system_state.power.solar_production_w = 0.0f;
             g_system_state.power.grid_power_w = 0.0f;
+            g_system_state.power.source_grid_w = 0.0f;
+            g_system_state.power.source_pv_w = 0.0f;
             g_system_state.power.excess_power_w = 0.0f;
             g_system_state.power.house_power_w = 0.0f;
             g_system_state.power.battery_power_w = 0.0f;
@@ -1151,45 +1171,16 @@ void SystemCore::updateDisplay() {
 }
 
 void SystemCore::updateMQTT() {
-    if (!g_config.mqtt.enabled) {
-        return;
+    // MQTT corre em task dedicada (core 0) — ver MQTTManager::mqttTaskFn.
+    // A task trata: ligação/reconexão, deteção de mudanças de config via hash,
+    // processamento de comandos e publicação de estado (throttle 2s).
+    // O loop principal apenas:
+    //  1. Inicia a task lazy (MQTT activado via web após o boot)
+    if (g_config.mqtt.enabled) {
+        mqtt_mgr_.startTask();  // no-op se a task já estiver a correr
     }
-    
-    // Lazy init: se MQTT foi activado via web após o boot
-    // Detect broker/credential changes via generation counter
-    static bool mqtt_initialized = false;
-    static uint32_t mqtt_config_hash = 0;
-    
-    // Simple hash of MQTT config to detect changes
-    uint32_t current_hash = 0;
-    for (const char* p = g_config.mqtt.broker; *p; p++) current_hash = current_hash * 31 + *p;
-    current_hash = current_hash * 31 + g_config.mqtt.port;
-    for (const char* p = g_config.mqtt.username; *p; p++) current_hash = current_hash * 31 + *p;
-    for (const char* p = g_config.mqtt.password; *p; p++) current_hash = current_hash * 31 + *p;
-    
-    if (!mqtt_initialized || current_hash != mqtt_config_hash) {
-        config_.mqtt = g_config.mqtt;
-        mqtt_mgr_.init(config_.mqtt, g_config.device_name);
-        mqtt_mgr_.setCommandCallback(handleMQTTCommand);
-        mqtt_mgr_.connect();
-        mqtt_initialized = true;
-        mqtt_config_hash = current_hash;
-        config_.mqtt.enabled = true;
-        LOGI(TAG, "MQTT %s completed", current_hash != mqtt_config_hash ? "re-init" : "lazy-init");
-    }
-    
-    mqtt_mgr_.update();
+    //  2. Reflete o estado da ligação para o UI/status
     g_system_state.mqtt_connected = mqtt_mgr_.isConnected();
-    
-    // Publicar estado periodicamente via Home Assistant Discovery
-    if (mqtt_mgr_.isConnected()) {
-        // Sync runtime fields that may have been changed by MQTT commands just above
-        // (processEnergyData() syncs these too, but may not have run yet this cycle)
-        config_.pwm.mode = g_config.pwm.mode;
-        config_.pwm.manual_duty = g_config.pwm.manual_duty;
-        config_.pwm.max_duty = g_config.pwm.max_duty;
-        mqtt_mgr_.publishState(g_system_state, config_);
-    }
 }
 
 // Callback estático para processar comandos MQTT do Home Assistant
@@ -1371,7 +1362,10 @@ void handleMQTTCommand(const char* command, const char* payload) {
                 g_config.boost_duration_min = (uint16_t)duration_min;
                 // v2.0.1 fix: gravar JÁ — o save diferido (30s) perdia os valores
                 // se houvesse reboot/corte de energia antes disso.
-                ConfigManager::save(g_config);
+                // (Comando corre na task MQTT — nunca escrever flash aqui;
+                //  config_dirty_time=0 faz o loop principal gravar já, no próximo ciclo.)
+                g_system_state.config_dirty = true;
+                g_system_state.config_dirty_time = 0;
                 LOGI("MQTT", "Boost ACTIVATED: %d min at %d%%", duration_min, duty_pct);
             }
         }
@@ -1382,8 +1376,10 @@ void handleMQTTCommand(const char* command, const char* payload) {
             g_system_state.boost_duration_min = val;
             // Persistir duração global do Boost (sobrevive a reboot)
             g_config.boost_duration_min = (uint16_t)val;
-            // v2.0.1 fix: gravar JÁ (evita perda em reboot/corte antes do save diferido)
-            ConfigManager::save(g_config);
+            // v2.0.1 fix: gravar JÁ (evita perda em reboot/corte antes do save diferido).
+            // (Comando corre na task MQTT — gravação diferida para o loop principal.)
+            g_system_state.config_dirty = true;
+            g_system_state.config_dirty_time = 0;
             // If boost is active, update end time and sync channels
             if (g_system_state.boost_active) {
                 g_system_state.boost_end_ms = millis() + (uint32_t)val * 60000;
@@ -1403,8 +1399,10 @@ void handleMQTTCommand(const char* command, const char* payload) {
             g_system_state.boost_duty = (val * 255) / 100;
             // Persistir potência global do Boost (sobrevive a reboot)
             g_config.boost_duty_pct = (uint8_t)val;
-            // v2.0.1 fix: gravar JÁ (evita perda em reboot/corte antes do save diferido)
-            ConfigManager::save(g_config);
+            // v2.0.1 fix: gravar JÁ (evita perda em reboot/corte antes do save diferido).
+            // (Comando corre na task MQTT — gravação diferida para o loop principal.)
+            g_system_state.config_dirty = true;
+            g_system_state.config_dirty_time = 0;
             // Sync to channels currently in BOOST mode
             for (uint8_t i = 0; i < 4; i++) {
                 if (g_config.pwm.channels[i].enabled && g_config.pwm.channels[i].mode == LoadMode::BOOST) {

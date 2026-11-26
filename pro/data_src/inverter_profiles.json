@@ -31,6 +31,14 @@
           "hint": "Shelly EM Gen1. Use o IP local. Lê potência de rede via HTTP/JSON."
         },
         {
+          "id": "shelly_em_pv",
+          "name": "Shelly EM (Gen1) - Fonte PV",
+          "type": "shelly_http_pv",
+          "tested": true,
+          "supports_battery": false,
+          "hint": "Shelly EM Gen1 como fonte PV adicional. Usa o canal 0 (primeiro CT) como medição de produção solar. Apenas para uso como Fonte PV Adicional."
+        },
+        {
           "id": "shelly_3em",
           "name": "Shelly 3EM (Gen1) - Com Fases",
           "type": "shelly_3em",
@@ -48,11 +56,11 @@
         },
         {
           "id": "shelly_pro_3em",
-          "name": "Shelly Pro 3EM (Gen2)",
+          "name": "Shelly Pro 3EM (Gen2/Gen3)",
           "type": "shelly_pro_http",
           "tested": true,
           "supports_battery": false,
-          "hint": "Shelly Pro 3EM Gen2. API RPC em /rpc/EM.GetStatus?id=0"
+          "hint": "Shelly Pro 3EM Gen2/Gen3. Usa /rpc/Shelly.GetStatus com detecção automática de formato: EM (a_act_power/b_act_power/c_act_power) e EM1 (em1:0/em1:1/em1:2 act_power)."
         },
         {
           "id": "shelly_pro_em50",
@@ -69,6 +77,22 @@
           "tested": true,
           "supports_battery": false,
           "hint": "Shelly EM Gen3. API RPC /rpc/Shelly.GetStatus → em:0.total_act_power"
+        },
+        {
+          "id": "shelly_pm_mini_gen3",
+          "name": "Shelly PM Mini Gen3",
+          "type": "shelly_pm_mini_gen3",
+          "tested": true,
+          "supports_battery": false,
+          "hint": "Shelly PM Mini Gen3 (medidor monofásico). Usa /rpc/PM1.GetStatus?id=0 → pm1:0.apower. Ideal para medir rede ou carga monofásica."
+        },
+        {
+          "id": "shelly_pm_mini_gen3_pv",
+          "name": "Shelly PM Mini Gen3 - Fonte PV",
+          "type": "shelly_pm_mini_gen3_pv",
+          "tested": true,
+          "supports_battery": false,
+          "hint": "Shelly PM Mini Gen3 como fonte PV adicional (monofásica). Reporta pm1:0.apower como produção solar. Apenas para uso como Fonte PV Adicional."
         }
       ]
     },
@@ -104,6 +128,16 @@
             "pv_power": 35105
           },
           "hint": "[TESTING] Inversores string GoodWe. Mesmos registos da série ET mas sem bateria. Mapas podem variar em firmware antigo."
+        },
+        {
+          "id": "goodwe_sems",
+          "name": "SEMS Portal Cloud (qualquer série)",
+          "type": "goodwe_sems",
+          "protocol": "http",
+          "tested": false,
+          "supports_battery": false,
+          "requires_auth": true,
+          "hint": "Lê o inversor através da nuvem SEMS Portal (conta da app GoodWe). Para inversores sem Modbus TCP local (ex: série DNS com módulo WiFi). Dados renovam a cada ~3-5 min (ritmo de envio do inversor para a nuvem)."
         }
       ]
     },
@@ -476,31 +510,61 @@
       "models": [
         {
           "id": "deye_sun",
-          "name": "SUN Series / Sunsynk (Híbrido)",
+          "name": "SUN Series / Sunsynk (Híbrido 1F)",
           "type": "modbus_generic",
           "tested": false,
           "supports_battery": true,
           "port": 8899,
+          "transport": "solarman_v5",
+          "default_modbus_id": 1,
+          "use_32bit_registers": false,
+          "soc_scale_10": false,
           "registers": {
             "grid_power": 169,
             "pv_power": 186,
-            "battery_soc": 184
+            "battery_soc": 184,
+            "battery_power": 190,
+            "load_power": 178
           },
-          "hint": "[TESTING] Deye/Sunsynk híbrido. Porta 8899 via logger WiFi. Logger SN como Modbus ID. Compatível com rebrands Sunsynk, Turbo-E, etc."
+          "hint": "[TESTING] Deye/Sunsynk híbrido 1F (SUN-3..16K-SG01/03/05LP1, incl. AM2). Liga ao logger Solarman (protocolo V5, porta 8899): preencha o SN do LOGGER no campo Solarman; Modbus ID = 1. Registos 16-bit: grid 169 (int16), PV1 186, SOC 184 (%), bateria 190 (int16 +carga), carga 178. Mapa validado no SUN-6K-SG05LP1-EU-AM2-P (VMrenato/homeassistant-deye-tcan485-esphome)."
+        },
+        {
+          "id": "deye_sg04lp3",
+          "name": "SUN-SG04LP3 (Híbrido 3F)",
+          "type": "modbus_generic",
+          "tested": false,
+          "supports_battery": true,
+          "port": 8899,
+          "transport": "solarman_v5",
+          "default_modbus_id": 1,
+          "use_32bit_registers": false,
+          "soc_scale_10": false,
+          "registers": {
+            "grid_power": 625,
+            "pv_power": 672,
+            "battery_soc": 588,
+            "battery_power": 590,
+            "load_power": 653
+          },
+          "hint": "[TESTING] Deye/Sunsynk híbrido 3F (SUN-8/12K-SG04LP3-EU). Porta 8899 via logger Solarman (protocolo V5): preencha o SN do LOGGER no campo Solarman; Modbus ID = 1. Mapa PRÓPRIO dos trifásicos: grid 625 (int16), PV1 672, PV2 673, SOC 588 (%), bateria 590 (int16 +carga), carga 653."
         },
         {
           "id": "deye_string",
-          "name": "SUN Series (String / Microinversor)",
+          "name": "SUN Series (String G03)",
           "type": "modbus_generic",
           "tested": false,
           "supports_battery": false,
           "port": 8899,
+          "transport": "solarman_v5",
+          "default_modbus_id": 1,
           "custom_fields": true,
+          "use_32bit_registers": true,
+          "scale_factor": 0.1,
           "registers": {
-            "grid_power": 169,
-            "pv_power": 186
+            "grid_power": 82,
+            "pv_power": 80
           },
-          "hint": "[TESTING] Deye/Sunsynk string ou microinversor. Mesma porta 8899 via logger. Registos podem variar — verifique documentação do modelo."
+          "hint": "[TESTING] Deye/Sunsynk string (SUN-4..12K-G03 Plus). Porta 8899 via logger Solarman (protocolo V5): preencha o SN do LOGGER no campo Solarman; Modbus ID = 1. PV = Total Output AC Power reg 80 (32-bit, escala 0.1); grid = Input Active Power reg 82 (validar — para zero-export pode ser preciso contador SDM externo)."
         }
       ]
     },
@@ -517,12 +581,14 @@
           "tested": false,
           "supports_battery": true,
           "port": 8899,
+          "transport": "solarman_v5",
+          "default_modbus_id": 1,
           "registers": {
             "grid_power": 534,
             "pv_power": 529,
             "battery_soc": 552
           },
-          "hint": "[TESTING] Sofar HYD (híbrido) e KTLX (string). Também compatível com ZCS Azzurro. LSW-3 logger, porta 8899. Série KTLX não tem SOC."
+          "hint": "[TESTING] Sofar HYD (híbrido) e KTLX (string). Também compatível com ZCS Azzurro. LSW-3 logger Solarman, porta 8899 (protocolo V5): preencha o SN do LOGGER no campo Solarman; Modbus ID = 1. Série KTLX não tem SOC."
         }
       ]
     },
@@ -767,9 +833,19 @@
       "protocol": "modbus_tcp",
       "models": [
         {
+          "id": "solplanet_wifi_dongle",
+          "name": "WiFi Dongle / Stick (API local)",
+          "type": "solplanet_http",
+          "protocol": "http",
+          "tested": false,
+          "supports_battery": true,
+          "port": 8484,
+          "hint": "Ligação ao dongle WiFi do inversor (API JSON local, sem autenticação). Só precisa do IP do dongle — a porta é detectada automaticamente (8484 HTTP em firmware antigo, 443 HTTPS em firmware novo). Dá PV + rede + bateria (híbridos). O dongle é frágil: a leitura é feita 1x por ~5s, tal como as integrações Shelly."
+        },
+        {
           "id": "solplanet_ailogger",
-          "name": "Ai-logger (Todos Inversores)",
-          "type": "modbus_generic",
+          "name": "Ai-Logger (Todos Inversores)",
+          "type": "solplanet_ailogger_tcp",
           "tested": false,
           "supports_battery": false,
           "port": 9999,
@@ -780,23 +856,39 @@
             "grid_power": 36156,
             "pv_power": 36100
           },
-          "hint": "[TESTING] Ai-logger Solplanet. Lê potência total de todos os inversores + contador SDM630. Porta padrão: 9999. Slave ID: 239. Registos 32-bit."
+          "hint": "Ai-Logger Solplanet via Modbus TCP (FC04, porta 9999, unit 239 — conforme UM0058). PV = potência total do site (reg 36100, int32). Rede = contador SDM630 no logger (reg 36156, float32). O Ai-Logger aceita 1 cliente de cada vez — não ligue outro leitor em simultâneo. Porta configurável para 502 no web UI do logger."
         },
         {
-          "id": "solplanet_single",
-          "name": "Inversor Individual (via Ai-logger)",
-          "type": "modbus_generic",
+          "id": "solplanet_direct",
+          "name": "Ligação Directa RS-485 (via adaptador TCP)",
+          "type": "solplanet_direct_tcp",
           "tested": false,
           "supports_battery": false,
-          "port": 9999,
+          "port": 502,
           "default_modbus_id": 3,
           "custom_fields": true,
-          "use_32bit_registers": true,
           "registers": {
-            "grid_power": 36156,
+            "grid_power": 1111,
             "pv_power": 1370
           },
-          "hint": "[TESTING] Inversor Solplanet individual via Ai-logger. Altere o Modbus ID para o endereço do seu inversor (3-32 para COM1). Registos 32-bit."
+          "hint": "Inversor Solplanet via RS-485 directo (9600 8N1, endereço Modbus por defeito 3 — MB001 ASW GEN). Usa adaptador RS485-to-TCP (ex: Elfin-EW11, porta 502). PV reg 1370 (31371) = potência activa AC, input S32. Rede reg 1111 (41112) = contador SDM630 externo, holding S32. Ajuste o IP para o endereço do adaptador."
+        },
+        {
+          "id": "solplanet_hybrid",
+          "name": "Inversor Híbrido com Bateria (RS-485)",
+          "type": "solplanet_hybrid_tcp",
+          "tested": false,
+          "supports_battery": true,
+          "port": 502,
+          "default_modbus_id": 3,
+          "custom_fields": true,
+          "registers": {
+            "grid_power": 1111,
+            "pv_power": 1370,
+            "battery_soc": 1621,
+            "battery_power": 1618
+          },
+          "hint": "Inversor híbrido Solplanet/AISWEI com bateria (ex: Force H3) via RS-485 (9600 8N1, endereço 3). SOC reg 1621 (31622, escala 0.01 → 10000=100%). Potência bateria reg 1618 (31619, S32, W; positivo=carga). Rede reg 1111 (41112) = contador SDM630 externo. PV reg 1370 (31371) = potência activa AC. Confirme registos com o Modbus Scanner."
         }
       ]
     }

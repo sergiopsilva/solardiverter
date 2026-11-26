@@ -9,11 +9,14 @@ Esta pasta contém templates de configuração JSON para diferentes dispositivos
 | `modbus_template_vazio.json` | Template vazio com schema e valores permitidos |
 | `modbus_exemplo_hibrido.json` | Exemplo genérico para inversores híbridos |
 | `modbus_growatt.json` | Growatt SPH/SPF/MIN/MIC |
-| `modbus_deye_sunsynk.json` | Deye e Sunsynk (mesmo protocolo) |
+| `modbus_deye_sunsynk.json` | Deye e Sunsynk híbridos 1F (SUN-SG01/03/05LP1) |
+| `modbus_deye_sg04lp3.json` | Deye/Sunsynk híbridos 3F (SUN-8/12K-SG04LP3) |
 | `modbus_sdm_meter.json` | Contadores Eastron SDM120/SDM630 |
 | `modbus_victron.json` | Victron via GX (Cerbo/Venus) |
 
 ## Como Usar
+
+> ⚠️ **Deye / Sunsynk e Sofar (LSW-3)**: estes loggers Solarman (porta 8899) usam o protocolo proprietário **V5**, não Modbus TCP puro. Nos templates correspondentes preencha `"use_solarman_v5": true` e `"logger_sn"` com o SN do **logger** (não do inversor); `slave_id` fica **1**.
 
 ### 1. Copiar Template
 Copie o template mais próximo do seu dispositivo.
@@ -21,8 +24,8 @@ Copie o template mais próximo do seu dispositivo.
 ### 2. Ajustar Parâmetros de Conexão
 ```json
 "modbus": {
-  "ip": "192.168.1.XX",    // IP do dispositivo
-  "porta": 502,             // Porta Modbus TCP
+  "ip": "192.168.1.XX",    // IP do dispositivo (logger, para Deye/Sunsynk/Sofar)
+  "porta": 502,             // Porta Modbus TCP (8899 para logger Solarman)
   "slave_id": 1,            // ID do slave Modbus
   ...
 }

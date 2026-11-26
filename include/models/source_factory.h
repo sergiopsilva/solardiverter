@@ -12,6 +12,7 @@
 #include "models/sources/shelly_pro_http_source.h"
 #include "models/sources/shelly_gen3_http_source.h"
 #include "models/sources/shelly_3em_http_source.h"
+#include "models/sources/shelly_pm_mini_gen3_source.h"
 #include "models/sources/foxess_modbus_tcp.h"
 #include "models/sources/growatt_modbus_tcp.h"
 #include "models/sources/solax_modbus_rtu.h"
@@ -53,6 +54,8 @@ public:
         if (type == "shelly_http") return new ShellyHttpSource(cfg.ip);
         if (type == "shelly_pro_http") return new ShellyProHttpSource(cfg.ip);
         if (type == "shelly_em_gen3") return new ShellyGen3HttpSource(cfg.ip);
+        if (type == "shelly_pm_mini_gen3") return new ShellyPmMiniGen3Source(cfg.ip);
+        if (type == "shelly_pm_mini_gen3_pv") return new ShellyPmMiniGen3Source(cfg.ip, true);
         
         // Shelly 3EM com suporte a fases - requer config extra de shelly_3em
         // Nota: Quando usada como source, as opções de fase vêm da config global

@@ -1,5 +1,61 @@
 # Changelog — SolarDiverter
 
+## v2.0.0-pro — 12 November 2026 (build 16)
+
+### 🔍 Diagnóstico de auth — identificar quem tenta entrar sem password
+
+- **Pedido (cliente)**: logs "Failed login attempt from 192.168.1.9" sem nenhum aparelho conhecido com esse IP.
+- **Adicionado**: cada tentativa de login falhada regista agora o **IP + MAC (via tabela ARP) + User-Agent + URI** do pedido:
+  - `Failed login attempt 1/3 from 192.168.1.9 [MAC A4:CF:12:...] UA=Mozilla/5.0 (Android...) URI=/status`
+  - O MAC identifica o fabricante do aparelho e o User-Agent o tipo de cliente (browser de telefone, script, app) — fecha a dúvida na próxima rajada.
+- Aplicado a PRO e LITE (o LITE passou também a registar o IP, que antes não registava).
+
+---
+
+## v2.0.0-pro — 11 November 2026 (build 15)
+
+### ⚡ FIX — Excedente fantasma com bateria a carregar (PWM preso a 100%)
+
+- **Sintoma (cliente)**: bateria a carregar com o solar + casa a importar da rede → o diverter "via" excedente que não existia e prendia o PWM a 100% — aquecia sem excedente, sem min-temp e sem agendamento ativos (a água passava do min-temp + margem sem parar).
+- **Causa**: no cálculo do excedente total (`total_excess = grid_export + battery_charging`), o carregamento da bateria era sempre contado como excedente disponível — mesmo quando a rede estava a **importar** (sinal de que o solar está todo a ser usado pela casa + bateria). Nesse cenário, desviar o carregamento da bateria aumenta diretamente a importação da rede.
+- **Correção**: quando a rede está a importar (> 20 W, margem para ruído de medição), o excedente é forçado a **0** — sem excedente, o AUTO não aquece. O desvio do carregamento da bateria continua a funcionar nos casos corretos: rede a exportar ou em equilíbrio (~0 W).
+- Aplicado a PRO e LITE. O min-temp (temperatura mínima) nunca esteve errado — era o AUTO com o excedente fantasma que continuava a aquecer depois de o min-temp libertar.
+
+---
+
+## v2.0.0-pro — 11 November 2026 (build 14) — MQTT robusto + UI estado + backup config OTA
+
+### 🔧 FIX — Comandos MQTT lentos/perdidos, "manual não sai do auto", entidades indisponíveis
+
+- **Sintomas (cliente)**: selecionar MANUAL no HA não tirava o diverter de AUTO; resposta lenta; instabilidade; entidades "indisponíveis" por vezes.
+- **Causa raiz**: todo o MQTT corria no **loop principal** com os timeouts default do PubSubClient (15 s). Um broker inacessível ou uma ligação TCP "morta" bloqueava o loop **15–30 s por tentativa** — durante os bloqueios, comandos do HA perdiam-se (a ligação parecia viva mas estava morta), a UI web pendurava e a acumulação de bloqueios podia disparar o watchdog de 60 s → reboot → LWT "offline" → entidades indisponíveis.
+- **Correções**:
+  1. **Task MQTT dedicada** (core 0, 8 KB): ligação/reconexão, processamento de comandos e publicação de estado (throttle 2 s) saem do loop principal. O loop apenas lê o estado da ligação — sensores, controlo de carga e HTTP nunca mais são bloqueados pelo MQTT.
+  2. **Timeouts curtos** (`setSocketTimeout(3)` + `WiFiClient::setTimeout(3)`): connect/CONNACK/leituras limitadas a ~3 s; ligações mortas são detetadas em segundos (antes: até 30 s) — comandos perdidos e "ficar online mas surdo" praticamente eliminados.
+  3. **Boot sem bloqueio**: `connect()` deixou de ser chamado no arranque (podia atrasar o boot 15–30 s); a task liga em background.
+  4. **Config MQTT dinâmica**: a task deteta mudanças de broker/porta/credenciais/enable via hash e re-inicializa em segurança (sem races — só a task toca no cliente MQTT). O endpoint de gravação de config web também deixou de bloquear.
+  5. **Comandos nunca escrevem flash**: `mode`/`manual_duty`/`max_duty`/`boost_*` passam a marcar a config "dirty" (o loop grava no ciclo seguinte, `config_dirty_time=0` = gravar JÁ) — mantém a persistência imediata do Boost da build 13 sem NVS a partir de outra task.
+  6. **Logger thread-safe** (mutex) — logs de duas tasks sem linhas entrelaçadas.
+  7. **Fonte de energia MQTT** (`MqttEnergySource`) com os mesmos timeouts curtos.
+- Publicação de estado ~100 ms após cada comando (delay RX/TX) para o HA confirmar a mudança de modo de imediato.
+- Mesmas correções aplicadas ao firmware LITE.
+
+### ✨ UI — Estado do Sistema com leituras da fonte de dados (pedido do cliente)
+
+- No bloco **Fonte de Dados** aparecem agora as **leituras de potência da fonte principal** (ex.: Shelly EM com duas pinças):
+  - `Shelly — Shelly EM (Gen1) (192.168.1.18)`
+  - `Rede: 811 W · PV: 45 W` — pinça 1 = rede, pinça 2 = PV
+  - Novos campos no `/status`: `source_grid_w` (pinça 1) e `source_pv_w` (pinça 2) — leituras próprias da fonte antes da agregação dos PV secundários.
+- As linhas de PV secundário identificam-se como tal: **"☀️ PV1 - secundário"** / **"☀️ PV2 - secundário"** (sem duplicar o IP na linha da fonte).
+- Novas chaves i18n (`pv1_label`, `pv2_label`, `data_source_grid`, `data_source_pv`) nos 6 idiomas: pt, en, es, fr, de, it.
+
+### 🛡️ FIX — Update SPIFFS apagava a config do dispositivo
+
+- **Causa**: o update SPIFFS substitui a partição inteira — incluindo `/config.json` (config estendida: PV secundário, Boost, agendamentos, sensores). O NVS só guarda os campos críticos, por isso o dispositivo voltava a uma config antiga após atualizar a UI por OTA.
+- **Correção**: antes de gravar a partição, o firmware guarda `/config.json` em RAM; no fim do update remonta o SPIFFS e repõe o ficheiro — a config completa sobrevive a atualizações da UI. Aplicado a PRO e LITE.
+
+---
+
 ## v2.0.0-pro — 10 November 2026 (build 13)
 
 ### ⚡ FIX — Boost continuava a não memorizar com reboot/corte de energia rápido

@@ -51,17 +51,31 @@ private:
     uint8_t request_index_ = 0;
     uint32_t blocked_until_ms_ = 0;
     
-    // Brute-force protection (auth failures)
+    // Brute-force protection (auth failures) — POR IP (build 11)
+    // Um cliente sem credenciais bloqueia-se a si próprio, sem bloquear os restantes
     static constexpr uint8_t MAX_AUTH_FAILURES = 3;           // Max failures before lockout
     static constexpr uint32_t AUTH_LOCKOUT_MS = 25000;        // 25 second lockout
     static constexpr uint16_t AUTH_FAIL_DELAY_MS = 2000;      // 2s delay per failed attempt
     static constexpr uint32_t AUTH_FAILURE_WINDOW_MS = 300000; // 5 min window to count failures
-    uint8_t auth_failure_count_ = 0;
-    uint32_t first_failure_ms_ = 0;
-    uint32_t auth_locked_until_ms_ = 0;
+    static constexpr uint8_t MAX_AUTH_TRACKERS = 4;           // IPs rastreados em simultâneo
+
+    struct AuthTracker {
+        IPAddress ip;                 // 0.0.0.0 = slot livre
+        uint8_t failures = 0;
+        uint32_t first_failure_ms = 0;
+        uint32_t locked_until_ms = 0;
+    };
+    AuthTracker auth_trackers_[MAX_AUTH_TRACKERS];
     
     // OTA upload auth tracking
     bool ota_auth_failed_ = false;
+    bool ota_fw_upload_started_ = false;      // v2.0: proteção contra POST vazio que reiniciava o dispositivo
+    bool ota_spiffs_upload_started_ = false;
+
+    // v2.0 build 14: backup de /config.json durante update SPIFFS — a partição
+    // inteira é substituída (apagava a config estendida: PV secundário, Boost, etc.)
+    String spiffs_config_backup_;
+    void restoreSpiffsConfigBackup();
     
     // Auth check - returns true if request is authorized
     bool checkAuth();

@@ -10,6 +10,33 @@
 #include "models/sources/modbus_scanner.h"
 #include "core/pro_activation.h"
 #include "core/tariff_helper.h"
+#include <esp_netif.h>
+#include "esp_netif_net_stack.h"
+#include "lwip/etharp.h"
+
+// ============================================================================
+// Helper de diagnóstico: identifica o cliente de uma tentativa de login
+// falhada pelo MAC (tabela ARP do lwIP). "?" se não for possível resolver.
+// ============================================================================
+static void getClientMac(IPAddress ip, char* out, size_t out_len) {
+    strlcpy(out, "?", out_len);
+    esp_netif_t* esp_if = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    if (!esp_if) esp_if = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+    if (!esp_if) return;
+    struct netif* netif = (struct netif*)esp_netif_get_netif_impl(esp_if);
+    if (!netif) return;
+
+    ip4_addr_t ip4;
+    if (ip4addr_aton(ip.toString().c_str(), &ip4) != 1) return;
+
+    struct eth_addr* eth = nullptr;
+    const ip4_addr_t* ip_ret = nullptr;
+    if (etharp_find_addr(netif, &ip4, &eth, &ip_ret) >= 0 && eth) {
+        snprintf(out, out_len, "%02X:%02X:%02X:%02X:%02X:%02X",
+                 eth->addr[0], eth->addr[1], eth->addr[2],
+                 eth->addr[3], eth->addr[4], eth->addr[5]);
+    }
+}
 
 // Global scanner instance (PRO only)
 static ModbusScanner g_modbus_scanner;
@@ -144,8 +171,15 @@ bool HTTPServer::checkAuth() {
         }
         tracker->failures++;
 
-        LOGW("AUTH", "Failed login attempt %d/%d from %s",
-             tracker->failures, MAX_AUTH_FAILURES, client_ip.toString().c_str());
+        // Diagnóstico (build 16): IP + MAC (ARP) + User-Agent + URI do pedido
+        char mac_buf[20];
+        getClientMac(client_ip, mac_buf, sizeof(mac_buf));
+        String ua = server_.header("User-Agent");
+        if (ua.length() > 90) ua = ua.substring(0, 90);
+
+        LOGW("AUTH", "Failed login attempt %d/%d from %s [MAC %s] UA=%s URI=%s",
+             tracker->failures, MAX_AUTH_FAILURES, client_ip.toString().c_str(),
+             mac_buf, ua.c_str(), server_.uri().c_str());
 
         // Always delay on failure (slows down brute-force)
         delay(AUTH_FAIL_DELAY_MS);
@@ -207,6 +241,31 @@ bool HTTPServer::checkRateLimit() {
     }
     
     return true;
+}
+
+// v2.0 build 14: após um update SPIFFS a partição é uma imagem nova — remontar
+// o filesystem e repor o /config.json guardado antes do update. Evita perder a
+// config estendida (PV secundário, Boost, agendamentos, sensores...) que o NVS
+// não guarda.
+void HTTPServer::restoreSpiffsConfigBackup() {
+    if (spiffs_config_backup_.length() == 0) return;
+
+    SPIFFS.end();
+    if (!SPIFFS.begin()) {
+        LOGE("OTA", "Failed to remount SPIFFS after update — config.json will be recreated from NVS");
+        spiffs_config_backup_ = "";
+        return;
+    }
+
+    File f = SPIFFS.open("/config.json", "w");
+    if (f) {
+        f.print(spiffs_config_backup_);
+        f.close();
+        LOGI("OTA", "Restored /config.json (%d bytes) after SPIFFS update", spiffs_config_backup_.length());
+    } else {
+        LOGE("OTA", "Failed to write /config.json after SPIFFS update");
+    }
+    spiffs_config_backup_ = "";
 }
 
 void HTTPServer::sanitizeString(char* str, size_t max_len) {
@@ -461,6 +520,9 @@ void HTTPServer::begin(WiFiManager* wifi_mgr) {
         } else if (Update.hasError()) {
             server_.send(500, "application/json", "{\"status\":\"error\",\"message\":\"SPIFFS Update failed\"}");
         } else {
+            // v2.0 build 14: o update substitui TODA a partição SPIFFS — restaurar
+            // /config.json (config estendida: PV secundário, Boost, agendamentos...)
+            restoreSpiffsConfigBackup();
             server_.send(200, "application/json", "{\"status\":\"ok\",\"message\":\"SPIFFS Update successful\"}");
             delay(1000);
             ESP.restart();
@@ -485,6 +547,22 @@ void HTTPServer::begin(WiFiManager* wifi_mgr) {
             // remoto de UIs antigas pré-v2.0 via DNS). Com auth ATIVA, o
             // checkAuth() acima já validou as credenciais Basic.
             LOGI("OTA", "SPIFFS Update starting: %s", upload.filename.c_str());
+
+            // v2.0 build 14: guardar /config.json em RAM antes de a partição
+            // ser apagada pelo update (a config completa só vive no SPIFFS;
+            // o NVS guarda apenas os campos críticos)
+            spiffs_config_backup_ = "";
+            if (SPIFFS.exists("/config.json")) {
+                File f = SPIFFS.open("/config.json", "r");
+                if (f) {
+                    spiffs_config_backup_ = f.readString();
+                    f.close();
+                    LOGI("OTA", "Backed up /config.json (%d bytes) before SPIFFS update",
+                         spiffs_config_backup_.length());
+                } else {
+                    LOGE("OTA", "Could not open /config.json for backup");
+                }
+            }
             
             // v2.0: verificação de integridade MD5 quando o cliente envia X-MD5
             String md5 = server_.header("X-MD5");
@@ -1010,6 +1088,9 @@ void HTTPServer::handleStatus() {
     doc["mqtt_connected"] = last_state_.mqtt_connected;
     doc["solar_power"] = last_state_.power.solar_production_w;
     doc["grid_power"] = last_state_.power.grid_power_w;
+    // Leituras próprias da fonte principal (pinça 1 = rede, pinça 2 = PV)
+    doc["source_grid_w"] = last_state_.power.source_grid_w;
+    doc["source_pv_w"] = last_state_.power.source_pv_w;
     doc["battery_soc"] = last_state_.power.battery_soc;
     doc["battery_power"] = last_state_.power.battery_power_w;
     doc["excess_power"] = last_state_.power.excess_power_w;
@@ -2102,10 +2183,10 @@ void HTTPServer::handleConfigPost() {
                     should_restart = true;
                 }
                 if (!should_restart && g_config.mqtt.enabled) {
+                    // A task MQTT deteta a mudança de config via hash e religa em
+                    // background — nunca bloquear o handler HTTP com connect()
                     extern SystemCore system_core;
-                    system_core.getMQTTManager().init(g_config.mqtt, g_config.device_name);
-                    system_core.getMQTTManager().setCommandCallback(handleMQTTCommand);
-                    system_core.getMQTTManager().connect();
+                    system_core.getMQTTManager().startTask();
                 }
                 // Reinitialize energy source if source config changed
                 if (!doc["source"].isNull()) {

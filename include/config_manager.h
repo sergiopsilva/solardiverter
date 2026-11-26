@@ -129,6 +129,11 @@ public:
             strlcpy(config.sensors.env_id, sensors["env_id"] | "", sizeof(config.sensors.env_id));
             strlcpy(config.sensors.extra_id, sensors["extra_id"] | "", sizeof(config.sensors.extra_id));
             strlcpy(config.sensors.extra_name, sensors["extra_name"] | "", sizeof(config.sensors.extra_name));
+            uint8_t saved_pin = sensors["one_wire_pin"] | 2;
+            if (saved_pin != 2 && saved_pin != 18 && saved_pin != 19 && saved_pin != 23) {
+                saved_pin = 2;
+            }
+            config.sensors.one_wire_pin = saved_pin;
             config.sensors.triac_max_temp = sensors["triac_max_temp"] | 65.0f;
         }
 
@@ -190,6 +195,12 @@ public:
         // Battery Priority Mode
         config.battery_priority_mode = doc["battery_priority_mode"] | false;
         config.battery_discharge_threshold_w = doc["battery_discharge_threshold_w"] | 50.0f;
+
+        // Load Meter
+        config.load_meter_enabled = doc["load_meter_enabled"] | false;
+        strlcpy(config.load_meter_ip,       doc["load_meter_ip"]       | "", sizeof(config.load_meter_ip));
+        strlcpy(config.load_meter_username, doc["load_meter_username"] | "", sizeof(config.load_meter_username));
+        strlcpy(config.load_meter_password, doc["load_meter_password"] | "", sizeof(config.load_meter_password));
 
         // Min Temperature Safety
         config.min_temp_enabled = doc["min_temp_enabled"] | false;
@@ -364,6 +375,7 @@ public:
         sensors["env_id"] = config.sensors.env_id;
         sensors["extra_id"] = config.sensors.extra_id;
         sensors["extra_name"] = config.sensors.extra_name;
+        sensors["one_wire_pin"] = config.sensors.one_wire_pin;
         sensors["triac_max_temp"] = config.sensors.triac_max_temp;
 
         doc["inversor_enabled"] = config.inversor.enabled;
@@ -419,6 +431,12 @@ public:
         // Battery Priority Mode
         doc["battery_priority_mode"] = config.battery_priority_mode;
         doc["battery_discharge_threshold_w"] = config.battery_discharge_threshold_w;
+
+        // Load Meter
+        doc["load_meter_enabled"]  = config.load_meter_enabled;
+        doc["load_meter_ip"]       = config.load_meter_ip;
+        doc["load_meter_username"] = config.load_meter_username;
+        doc["load_meter_password"] = config.load_meter_password;
 
         // Min Temperature Safety
         doc["min_temp_enabled"] = config.min_temp_enabled;

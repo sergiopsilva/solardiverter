@@ -35,6 +35,7 @@ struct PowerData {
     float battery_power_w = 0.0f;         // Potência da bateria (+ carrega, - descarrega)
     float excess_power_w = 0.0f;          // Excedente calculado
     float load_power_w = 0.0f;            // Potência da carga
+    bool  load_power_from_meter = false;  // true se lido do medidor real
     
     // Potências por fase (para sistemas trifásicos)
     float phase1_power_w = 0.0f;          // L1

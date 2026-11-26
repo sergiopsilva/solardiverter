@@ -1,0 +1,5 @@
+70c9a76fcbc41d62b871521885c08342  bootloader.bin
+e6327541e2dc394ca2c3b3280ac0f39f  boot_app0.bin
+9c61e662c1bfaf54013167f3c4b438fc  firmware_pro.bin
+efbd36a5f6ef46021fe6d9679c1fbcba  partitions.bin
+020c5dc023c224c79dcb04c378eb839d  spiffs.bin

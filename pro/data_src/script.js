@@ -610,6 +610,22 @@ function updateStatus() {
                     sourceName += ' (' + data.source_ip + ')';
                 }
                 sourceElement.textContent = sourceName;
+
+                // Leituras de potência da fonte principal (ex.: Shelly EM com 2
+                // pinças: pinça 1 = rede, pinça 2 = PV) — "Rede: X W · PV: Y W"
+                const readingsEl = document.getElementById('source-readings');
+                if (readingsEl) {
+                    if (data.source_type && data.source_type !== 'none') {
+                        let rl = t('data_source_grid') + ': ' + Math.round(data.source_grid_w || 0) + ' W';
+                        if ((data.source_pv_w || 0) > 0) {
+                            rl += ' · ' + t('data_source_pv') + ': ' + Math.round(data.source_pv_w) + ' W';
+                        }
+                        readingsEl.textContent = rl;
+                    } else {
+                        readingsEl.textContent = '';
+                    }
+                }
+
                 // Show red (offline) if data timeout or source error
                 if (data.source_type === 'none') {
                     sourceElement.className = 'value';

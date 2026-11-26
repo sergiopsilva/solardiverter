@@ -704,7 +704,7 @@ pio device monitor -b 115200
 | Growatt | SPH/TL | Modbus TCP | 🧪 Testing |
 | Victron | Cerbo GX | Modbus TCP | 🧪 Testing |
 | Sigenergy | Híbrido | Modbus TCP | 🧪 Testing |
-| Deye | Híbrido | Modbus TCP | 🧪 Testing |
+| Deye | Híbrido | Modbus TCP via logger Solarman (V5) | 🧪 Testing |
 | Onofre | HAN Bridge | HTTP/SSE | ✅ Testado |
 | FreeDS | - | HTTP | ✅ Testado |
 | MQTT | Custom | MQTT | ✅ Testado |

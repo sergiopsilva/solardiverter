@@ -1,0 +1,154 @@
+{
+  "_marca": "Deye / Sunsynk",
+  "_modelos": ["SUN-8K-SG04LP3-EU", "SUN-12K-SG04LP3-EU", "Sunsynk 8kW 3F", "Sunsynk 12kW 3F"],
+  "_notas": "Mapa PRÓPRIO dos híbridos trifásicos SG04LP3 (diferente dos 1F SUN-SG01/03/05LP1). Valores em W sem escala. Validado contra home_assistant_solarman (deye_sg04lp3.yaml). Logger Solarman: porta 8899, Modbus ID = SN do logger.",
+
+  "modbus": {
+    "ip": "192.168.1.XX",
+    "porta": 8899,
+    "slave_id": 1,
+    "timeout_ms": 2000,
+    "retries": 3,
+    "tipo_registo_default": "holding",
+    "poll_interval_ms": 2000
+  },
+
+  "registos": [
+    {
+      "nome": "Grid Power",
+      "endereco": 625,
+      "tipo_registo": "holding",
+      "tamanho": "16-bit",
+      "tipo_dado": "int16",
+      "endianess": "AB",
+      "escala": 1,
+      "offset": 0,
+      "ativo": true,
+      "frequencia_ms": 1000,
+      "papel": "grid_power"
+    },
+    {
+      "nome": "PV1 Power",
+      "endereco": 672,
+      "tipo_registo": "holding",
+      "tamanho": "16-bit",
+      "tipo_dado": "uint16",
+      "endianess": "AB",
+      "escala": 1,
+      "offset": 0,
+      "ativo": true,
+      "frequencia_ms": 1000,
+      "papel": "potencia_pv1"
+    },
+    {
+      "nome": "PV2 Power",
+      "endereco": 673,
+      "tipo_registo": "holding",
+      "tamanho": "16-bit",
+      "tipo_dado": "uint16",
+      "endianess": "AB",
+      "escala": 1,
+      "offset": 0,
+      "ativo": true,
+      "frequencia_ms": 1000,
+      "papel": "potencia_pv2"
+    },
+    {
+      "nome": "Battery SOC",
+      "endereco": 588,
+      "tipo_registo": "holding",
+      "tamanho": "16-bit",
+      "tipo_dado": "uint16",
+      "endianess": "AB",
+      "escala": 1,
+      "offset": 0,
+      "ativo": true,
+      "frequencia_ms": 5000,
+      "papel": "battery_soc"
+    },
+    {
+      "nome": "Battery Power",
+      "endereco": 590,
+      "tipo_registo": "holding",
+      "tamanho": "16-bit",
+      "tipo_dado": "int16",
+      "endianess": "AB",
+      "escala": 1,
+      "offset": 0,
+      "ativo": true,
+      "frequencia_ms": 1000,
+      "papel": "battery_power"
+    },
+    {
+      "nome": "Load Power",
+      "endereco": 653,
+      "tipo_registo": "holding",
+      "tamanho": "16-bit",
+      "tipo_dado": "uint16",
+      "endianess": "AB",
+      "escala": 1,
+      "offset": 0,
+      "ativo": true,
+      "frequencia_ms": 2000,
+      "papel": "load_power"
+    },
+    {
+      "nome": "Battery Voltage",
+      "endereco": 587,
+      "tipo_registo": "holding",
+      "tamanho": "16-bit",
+      "tipo_dado": "uint16",
+      "endianess": "AB",
+      "escala": 0.01,
+      "offset": 0,
+      "ativo": false,
+      "frequencia_ms": 5000,
+      "papel": "battery_voltage"
+    },
+    {
+      "nome": "Daily Production",
+      "endereco": 529,
+      "tipo_registo": "holding",
+      "tamanho": "16-bit",
+      "tipo_dado": "uint16",
+      "endianess": "AB",
+      "escala": 0.1,
+      "offset": 0,
+      "ativo": false,
+      "frequencia_ms": 60000,
+      "papel": "energia_dia_kwh"
+    }
+  ],
+
+  "papeis": {
+    "grid_power": "Grid Power",
+    "pv_power": null,
+    "load_power": "Load Power",
+    "battery_soc": "Battery SOC",
+    "battery_power": "Battery Power",
+    "battery_charge_current": null,
+    "battery_discharge_current": null,
+    "battery_voltage": "Battery Voltage",
+    "inverter_state": null,
+    "alarm_code": null,
+    "temperatura_inversor": null,
+    "temperatura_bateria": null,
+    "energia_total_kwh": null,
+    "energia_dia_kwh": "Daily Production",
+    "frequencia_rede": null,
+    "tensao_rede": null,
+    "corrente_rede": null,
+    "tensao_pv1": null,
+    "corrente_pv1": null,
+    "potencia_pv1": "PV1 Power",
+    "tensao_pv2": null,
+    "corrente_pv2": null,
+    "potencia_pv2": "PV2 Power",
+    "max_charge_power": null,
+    "max_discharge_power": null
+  },
+
+  "_calculos": {
+    "pv_power": "potencia_pv1 + potencia_pv2"
+  }
+}

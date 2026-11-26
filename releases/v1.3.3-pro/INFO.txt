@@ -2,14 +2,14 @@
 SolarDiverter PRO v1.3.3
 ========================================
 
-Release Date: 2026-05-15
-Build: 1.3.3-pro-build18
+Release Date: 2026-06-29
+Build: 1.3.3-pro-build39
 
 FIRMWARE INFO
 -------------
 Version: 1.3.3
-Size: 1 391 280 bytes (~1.33 MB)
-Flash Usage: ~88.5% of 1.57 MB
+Size: 1 401 824 bytes (~1.34 MB)
+Flash Usage: ~88.7% of 1.57 MB
 Platform: ESP32 (Espressif32)
 Framework: Arduino
 
@@ -37,3 +37,29 @@ CHANGES FROM v1.3.2
 - Fix: Per-channel temperature band is now a pure thermostat (ON below bmin, OFF above bmax, no extra hysteresis)
 - Fix: Schedule active protects against per-channel band force-ON override (thermal cutoff still applies)
 - Fix: Per-channel band OFF state no longer overrides temp_min safety floor (ch_min_force respected)
+
+CHANGES IN build37 (2026-06-01)
+--------------------------------
+- FIX: i18n literal keys (boost) corrected in ES/FR/DE/IT
+- FIX: Race condition on initial WebUI load
+- FIX: Shelly polling 1000ms→20000ms (WebUI loads instantly)
+- FIX: Channel 1 did not start after reboot; OFF button sometimes ignored by scheduler
+- FIX: WebUI polling 500ms→2000ms (no timeouts, no console errors)
+- NEW: Universal proportional algorithm with adaptive thresholds based on % of rated_load_w
+- FIX: AUTO starts without requiring OFF→AUTO cycle
+- FIX: Inverter dropdown correct after reboot
+
+CHANGES IN build38 (2026-06-03)
+--------------------------------
+- FIX: getPvPower() em todos os sources em pv_mode agora usa fabsf() — valores PV negativos (exportação) são tratados como positivos
+- FIX: ShellyPmMiniGen3Source, Shelly3EMHttpSource, ShellyProHttpSource: produção PV retornava 0 para apower negativo em vez do valor absoluto
+- FIX: Fontes PV secundárias (PV1/PV2) agora agregam corretamente ao PV da fonte principal no Energy Flow
+
+CHANGES IN build23 (2026-06-01)
+--------------------------------
+- NEW: Medidor de Carga Real (PRO) — Shelly Plug/1PM Gen1/Gen2/Gen3 em serie com a resistencia
+  para medicao real de potencia consumida, substituindo estimativa PWM.
+  Deteccao automatica da geracao (Gen2/3: /rpc/Shelly.GetStatus; Gen1: /status).
+  Autenticacao HTTP Basic opcional. Fallback automatico para estimativa PWM se sem resposta >5s.
+  Flag load_power_from_meter exposta em GET /api/status.
+  UI completa no separador Medidores. Persistencia em SPIFFS.

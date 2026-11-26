@@ -20,6 +20,11 @@ public:
      * Inicializa o barramento OneWire e procura dispositivos
      */
     void init();
+
+    /**
+     * Define o pino OneWire a usar para a sonda DS18B20
+     */
+    void setOneWirePin(uint8_t pin);
     
     /**
      * Inicia uma leitura assíncrona de temperatura
@@ -98,6 +103,7 @@ private:
     DallasTemperature sensors_;
     static constexpr uint8_t MAX_SENSORS = 8;
     DeviceAddress device_addresses_[MAX_SENSORS];
+    uint8_t one_wire_pin_ = PIN_ONEWIRE;
     float temps_[MAX_SENSORS] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
     uint8_t device_count_ = 0;
     uint32_t last_conversion_ms_ = 0;

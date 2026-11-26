@@ -1,13 +1,154 @@
+/* ============================================================
+   SolarDiverter — Tema Escuro Moderno (estilo "night")
+   Design system com tokens CSS. Escuro por omissão; tema claro
+   via [data-theme="light"] + botão de toggle.
+   ============================================================ */
+
+:root {
+    color-scheme: dark;
+    --bg: #06060c;
+    --bg-grad-1: #06060c;
+    --bg-grad-2: #0a0f1a;
+    --surface: #0a0f1a;
+    --surface-2: #0e1522;
+    --surface-3: #16233a;
+    --border: rgba(148, 163, 184, 0.08);
+    --border-strong: rgba(148, 163, 184, 0.18);
+    --text: #e2e8f0;
+    --text-muted: #94a3b8;
+    --text-faint: #64748b;
+    --accent: #22d3ee;
+    --accent-2: #67e8f9;
+    --accent-solid: #06b6d4;
+    --accent-soft: rgba(34, 211, 238, 0.11);
+    --accent-glow: rgba(34, 211, 238, 0.28);
+    --ok: #5fc98f;
+    --ok-bg: rgba(95, 201, 143, 0.10);
+    --warn: #d4b06e;
+    --warn-bg: rgba(212, 176, 110, 0.10);
+    --danger: #cf8585;
+    --danger-bg: rgba(207, 133, 133, 0.10);
+    --info: #6fc3d9;
+    --info-bg: rgba(111, 195, 217, 0.10);
+    --chart-text: #8b9ab1;
+    --chart-text-strong: #b9c4d6;
+    --chart-grid: #131c2e;
+    --chart-grid-strong: #223049;
+    --ok-solid: #2f8a5e;
+    --purple: #8f86c9;
+    --amber-text: #e8b25a;
+    --bx-neutral: #0e1522;
+    --bx-neutral-2: #16233a;
+    --bx-chip: #16233a;
+    --bx-ok: rgba(95, 201, 143, 0.10);
+    --bx-ok-border: rgba(95, 201, 143, 0.35);
+    --bx-ok-strong: #5fc98f;
+    --bx-warn: rgba(212, 176, 110, 0.12);
+    --bx-warn-border: rgba(212, 176, 110, 0.30);
+    --bx-amber: rgba(255, 152, 0, 0.12);
+    --bx-amber-border: rgba(255, 152, 0, 0.40);
+    --bx-info: rgba(111, 195, 217, 0.10);
+    --bx-info-border: rgba(111, 195, 217, 0.35);
+    --bx-purple: rgba(143, 134, 201, 0.12);
+    --bx-purple-border: rgba(143, 134, 201, 0.35);
+    --bx-danger: rgba(207, 133, 133, 0.12);
+    --bx-danger-border: rgba(207, 133, 133, 0.35);
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
+}
+
+[data-theme="light"] {
+    color-scheme: light;
+    --bg: #667eea;
+    --bg-grad-1: #667eea;
+    --bg-grad-2: #764ba2;
+    --surface: #ffffff;
+    --surface-2: #f5f5f5;
+    --surface-3: #e9ecef;
+    --border: rgba(0, 0, 0, 0.10);
+    --border-strong: #dddddd;
+    --text: #333333;
+    --text-muted: #666666;
+    --text-faint: #999999;
+    --accent: #667eea;
+    --accent-2: #7b8bf2;
+    --accent-solid: #667eea;
+    --accent-soft: rgba(102, 126, 234, 0.10);
+    --accent-glow: rgba(102, 126, 234, 0.25);
+    --ok: #2e7d32;
+    --ok-bg: #e8f5e9;
+    --ok-solid: #28a745;
+    --warn: #9a6b00;
+    --warn-bg: #fff3cd;
+    --danger: #c62828;
+    --danger-bg: #ffcdd2;
+    --info: #1976d2;
+    --info-bg: #e3f2fd;
+    --purple: #9c27b0;
+    --amber-text: #e65100;
+    --chart-text: #666666;
+    --chart-text-strong: #444444;
+    --chart-grid: #e4e8ee;
+    --chart-grid-strong: #cdd4de;
+    --bx-neutral: #f5f5f5;
+    --bx-neutral-2: #e9ecef;
+    --bx-chip: #ffffff;
+    --bx-ok: #e8f5e9;
+    --bx-ok-border: #a5d6a7;
+    --bx-ok-strong: #43a047;
+    --bx-warn: #fff3cd;
+    --bx-warn-border: #ffeeba;
+    --bx-amber: #fff3e0;
+    --bx-amber-border: #ff9800;
+    --bx-info: #f0f4ff;
+    --bx-info-border: #c5d0e8;
+    --bx-purple: #f8f0ff;
+    --bx-purple-border: #d1b8e8;
+    --bx-danger: #f8d7da;
+    --bx-danger-border: #f5c6cb;
+    --shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+    --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+/* Tema claro = aspeto original (pré-tema escuro) */
+[data-theme="light"] body {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+}
+[data-theme="light"] header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: #ffffff;
+}
+[data-theme="light"] header p {
+    color: rgba(255, 255, 255, 0.9);
+}
+[data-theme="light"] .btn-primary {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: #ffffff;
+}
+[data-theme="light"] .progress {
+    background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+}
+[data-theme="light"] .tab-button.active {
+    color: #667eea;
+    border-bottom-color: #667eea;
+    background: #ffffff;
+}
+
 * {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
 }
 
+html {
+    scrollbar-color: var(--surface-3) transparent;
+}
+
 body {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: #333;
+    background: linear-gradient(160deg, var(--bg-grad-1) 0%, var(--bg-grad-2) 100%);
+    background-attachment: fixed;
+    color: var(--text);
     min-height: 100vh;
     padding: 10px;
 }
@@ -15,15 +156,18 @@ body {
 .container {
     max-width: 95%;
     margin: 0 auto;
-    background: white;
-    border-radius: 10px;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
     overflow: hidden;
 }
 
+/* ---------- Header ---------- */
 header {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: white;
+    position: relative;
+    background: linear-gradient(135deg, #0b1a2e 0%, #123048 100%);
+    color: #e8f4fb;
     padding: 30px 20px;
     text-align: center;
 }
@@ -38,68 +182,99 @@ header p {
     font-size: 0.9em;
 }
 
+#theme-toggle {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: #fff;
+    font-size: 1.15em;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    line-height: 1;
+}
+#theme-toggle:hover {
+    background: rgba(255, 255, 255, 0.26);
+    transform: rotate(20deg);
+}
+
+/* ---------- Tabs ---------- */
 .tabs {
     display: flex;
-    background: #f5f5f5;
-    border-bottom: 2px solid #ddd;
+    flex-wrap: wrap;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
 }
 
 .tab-button {
     flex: 1;
-    padding: 15px;
+    padding: 14px 10px;
     border: none;
     background: transparent;
     cursor: pointer;
-    font-size: 1em;
+    font-size: 0.95em;
     font-weight: 500;
-    color: #666;
-    transition: all 0.3s ease;
+    color: var(--text-muted);
+    transition: all 0.25s ease;
     border-bottom: 3px solid transparent;
+    font-family: inherit;
 }
 
 .tab-button:hover {
-    background: #eeeeee;
+    background: var(--surface-3);
+    color: var(--text);
 }
 
 .tab-button.active {
-    color: #667eea;
-    border-bottom-color: #667eea;
-    background: white;
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+    background: var(--surface);
+}
+
+.tab-button.red {
+    color: var(--danger);
+    font-weight: 600;
 }
 
 .tab-content {
     display: none;
-    padding: 30px 20px;
+    padding: 26px 20px;
 }
 
 .tab-content.active {
     display: block;
 }
 
+/* ---------- Cards ---------- */
 .card {
-    background: white;
-    border: 1px solid #ddd;
-    border-radius: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
     padding: 20px;
     margin-bottom: 20px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    box-shadow: var(--shadow-sm);
 }
 
 .card h2 {
     font-size: 1.3em;
     margin-bottom: 15px;
-    color: #667eea;
+    color: var(--accent);
 }
 
 .card h3 {
     font-size: 1em;
     margin-top: 15px;
     margin-bottom: 10px;
-    color: #555;
-    border-top: 1px solid #eee;
+    color: var(--text-muted);
+    border-top: 1px solid var(--border);
     padding-top: 15px;
 }
 
+/* ---------- Grelhas de estado ---------- */
 .status-grid, .power-grid, .sensor-grid, .relay-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -107,16 +282,17 @@ header p {
 }
 
 .status-item, .power-item, .sensor-item, .relay-item {
-    background: #f9f9f9;
+    background: var(--surface-2);
     padding: 15px;
-    border-radius: 6px;
-    border-left: 4px solid #667eea;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
 }
 
 .label {
     display: block;
     font-size: 0.9em;
-    color: #666;
+    color: var(--text-muted);
     margin-bottom: 5px;
     font-weight: 500;
 }
@@ -124,11 +300,11 @@ header p {
 .value {
     display: block;
     font-weight: bold;
-    color: #333;
+    color: var(--text);
 }
 
 .sensor-error {
-    color: #dc3545 !important;
+    color: var(--danger) !important;
     animation: blink-error 1s ease-in-out infinite;
 }
 
@@ -139,9 +315,13 @@ header p {
 
 .value.large {
     font-size: 1.5em;
-    color: #667eea;
+    color: var(--accent);
 }
 
+.value.online { color: var(--ok); }
+.value.offline { color: var(--danger); }
+
+/* ---------- Badges de estado ---------- */
 .status {
     display: inline-block;
     padding: 4px 12px;
@@ -151,26 +331,39 @@ header p {
 }
 
 .status.online {
-    background: #d4edda;
-    color: #155724;
+    background: var(--ok-bg);
+    color: var(--ok);
 }
 
 .status.offline {
-    background: #f8d7da;
-    color: #721c24;
+    background: var(--danger-bg);
+    color: var(--danger);
 }
+
+.status-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 0.8em;
+    font-weight: 600;
+    margin-right: 8px;
+}
+.status-badge.tested  { background: var(--ok-bg);   color: var(--ok); }
+.status-badge.testing { background: var(--warn-bg); color: var(--warn); }
+.status-badge.battery { background: var(--info-bg); color: var(--info); }
 
 .direction {
     display: block;
     font-size: 0.8em;
-    color: #999;
+    color: var(--text-faint);
     margin-top: 5px;
 }
 
+/* ---------- Barras de progresso ---------- */
 .progress-bar {
     width: 100%;
     height: 6px;
-    background: #eee;
+    background: var(--surface-3);
     border-radius: 3px;
     margin-top: 8px;
     overflow: hidden;
@@ -178,11 +371,12 @@ header p {
 
 .progress {
     height: 100%;
-    background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+    background: linear-gradient(90deg, #0891b2 0%, #22d3ee 100%);
     width: 0%;
     transition: width 0.3s ease;
 }
 
+/* ---------- Formulários ---------- */
 form {
     display: flex;
     flex-direction: column;
@@ -192,7 +386,6 @@ form {
     margin-bottom: 15px;
 }
 
-/* Password field wrapper with toggle button */
 .password-wrapper {
     position: relative;
     display: flex;
@@ -213,9 +406,7 @@ form {
     opacity: 0.5;
     transition: opacity 0.2s;
 }
-.btn-toggle-pw:hover {
-    opacity: 1;
-}
+.btn-toggle-pw:hover { opacity: 1; }
 
 .form-group.checkbox {
     flex-direction: row;
@@ -227,6 +418,7 @@ form {
     width: 18px;
     height: 18px;
     cursor: pointer;
+    accent-color: var(--accent-solid);
 }
 
 .form-group.checkbox label {
@@ -238,91 +430,111 @@ label {
     display: block;
     margin-bottom: 5px;
     font-weight: 500;
-    color: #555;
+    color: var(--text-muted);
 }
 
 input[type="text"],
 input[type="password"],
 input[type="number"],
-textarea {
+textarea,
+select {
     width: 100%;
     padding: 10px;
-    border: 1px solid #ddd;
-    border-radius: 4px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
     font-size: 1em;
     font-family: inherit;
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+select {
+    cursor: pointer;
+}
+
+select option {
+    background: var(--surface-2);
+    color: var(--text);
 }
 
 input[type="text"]:focus,
 input[type="password"]:focus,
 input[type="number"]:focus,
-textarea:focus {
+textarea:focus,
+select:focus {
     outline: none;
-    border-color: #667eea;
-    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    border-color: var(--accent-solid);
+    box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+input[type="range"] {
+    accent-color: var(--accent-solid);
+}
+
+/* ---------- Botões ---------- */
 .btn {
     padding: 12px 20px;
     border: none;
-    border-radius: 4px;
+    border-radius: 8px;
     font-size: 1em;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.3s ease;
+    transition: all 0.25s ease;
     align-self: flex-start;
 }
 
 .btn-primary {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: white;
+    background: linear-gradient(135deg, #0891b2 0%, #22d3ee 100%);
+    color: #04151c;
 }
 
 .btn-primary:hover {
     transform: translateY(-2px);
-    box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+    box-shadow: 0 6px 16px var(--accent-glow);
 }
 
 .btn-secondary {
-    background: #ddd;
-    color: #333;
+    background: var(--surface-3);
+    color: var(--text);
 }
 
 .btn-secondary:hover {
-    background: #ccc;
+    background: var(--border-strong);
 }
 
-/* Mode Control Buttons */
-.mode-btn {
+/* ---------- Botões de modo ---------- */
+.mode-btn, .mode-btn-v {
     padding: 8px 16px;
-    border: 2px solid #ccc;
-    border-radius: 5px;
-    background: #f5f5f5;
+    border: 2px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--surface-2);
     cursor: pointer;
     font-weight: bold;
     font-size: 0.9em;
+    color: var(--text);
     transition: all 0.2s;
+    font-family: inherit;
 }
-.mode-btn:hover {
-    background: #e0e0e0;
+.mode-btn:hover, .mode-btn-v:hover {
+    background: var(--surface-3);
 }
-.mode-btn.active-off {
-    background: #ffcdd2;
-    border-color: #c62828;
-    color: #c62828;
+.mode-btn.active-off, .mode-btn-v.active-off {
+    background: var(--danger-bg);
+    border-color: var(--danger);
+    color: var(--danger);
 }
-.mode-btn.active-auto {
-    background: #c8e6c9;
-    border-color: #2e7d32;
-    color: #2e7d32;
+.mode-btn.active-auto, .mode-btn-v.active-auto {
+    background: var(--ok-bg);
+    border-color: var(--ok);
+    color: var(--ok);
 }
-.mode-btn.active-manual {
-    background: #fff9c4;
-    border-color: #f57f17;
-    color: #f57f17;
+.mode-btn.active-manual, .mode-btn-v.active-manual {
+    background: var(--warn-bg);
+    border-color: var(--warn);
+    color: var(--warn);
 }
 
-/* Status Grid with Mode Panel (Status Section) */
+/* ---------- Painel de modo (Estado) ---------- */
 .status-grid-with-mode {
     display: flex;
     gap: 15px;
@@ -335,20 +547,20 @@ textarea:focus {
     gap: 15px;
 }
 .mode-panel {
-    background: #f5f5f5;
-    border-radius: 8px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
     padding: 12px;
     display: flex;
     flex-direction: column;
     align-items: center;
     min-width: 90px;
-    border: 2px solid #e0e0e0;
 }
 .mode-panel .label {
     font-size: 0.85em;
     margin-bottom: 8px;
     font-weight: bold;
-    color: #555;
+    color: var(--text-muted);
 }
 .mode-buttons-vertical {
     display: flex;
@@ -357,39 +569,16 @@ textarea:focus {
 }
 .mode-btn-v {
     padding: 8px 12px;
-    border: 2px solid #ccc;
-    border-radius: 5px;
-    background: #fff;
-    cursor: pointer;
-    font-weight: bold;
     font-size: 0.8em;
-    transition: all 0.2s;
     min-width: 70px;
     text-align: center;
 }
-.mode-btn-v:hover {
-    background: #e0e0e0;
-}
-.mode-btn-v.active-off {
-    background: #ffcdd2;
-    border-color: #c62828;
-    color: #c62828;
-}
-.mode-btn-v.active-auto {
-    background: #c8e6c9;
-    border-color: #2e7d32;
-    color: #2e7d32;
-}
-.mode-btn-v.active-manual {
-    background: #fff9c4;
-    border-color: #f57f17;
-    color: #f57f17;
-}
 
-/* Control Mode Block (Power Settings) */
+/* ---------- Bloco de modo (Energia) ---------- */
 .control-mode-block {
-    background: #fafafa;
-    border-radius: 8px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
     padding: 15px;
 }
 .mode-options {
@@ -403,22 +592,23 @@ textarea:focus {
     align-items: center;
     gap: 10px;
     padding: 12px;
-    background: #fff;
-    border: 2px solid #e0e0e0;
-    border-radius: 6px;
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: 8px;
     cursor: pointer;
     transition: all 0.2s;
 }
 .mode-option:hover {
-    border-color: #667eea;
+    border-color: var(--accent-solid);
 }
 .mode-option input[type="radio"] {
     width: 18px;
     height: 18px;
     cursor: pointer;
+    accent-color: var(--accent-solid);
 }
 .mode-option input[type="radio"]:checked + .mode-label {
-    color: #667eea;
+    color: var(--accent);
     font-weight: bold;
 }
 .mode-label {
@@ -427,20 +617,20 @@ textarea:focus {
     min-width: 70px;
 }
 .mode-desc {
-    color: #666;
+    color: var(--text-muted);
     font-size: 0.9em;
 }
 .slider-block {
-    background: #fff;
+    background: var(--surface);
     padding: 15px;
-    border-radius: 6px;
-    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    border: 1px solid var(--border);
     margin-top: 10px;
     transition: opacity 0.3s, border-color 0.3s;
 }
 .slider-block.slider-active {
     opacity: 1;
-    border-color: #4caf50;
+    border-color: var(--ok);
     border-width: 2px;
 }
 .slider-block.slider-inactive {
@@ -451,7 +641,7 @@ textarea:focus {
     margin-top: 8px;
 }
 
-/* Integration Gallery */
+/* ---------- Galeria de integrações ---------- */
 .integration-gallery {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
@@ -460,9 +650,9 @@ textarea:focus {
 }
 
 .integration-card {
-    background: #fdfdfd;
-    border: 2px solid #eee;
-    border-radius: 8px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
     padding: 15px;
     text-align: center;
     cursor: pointer;
@@ -474,18 +664,18 @@ textarea:focus {
 }
 
 .integration-card:hover {
-    border-color: #667eea;
-    background: #f8f9ff;
+    border-color: var(--accent-solid);
+    background: var(--surface-3);
     transform: translateY(-2px);
 }
 
 .integration-card.active {
-    border-color: #667eea;
-    background: #f0f3ff;
-    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
+    border-color: var(--accent-solid);
+    background: var(--accent-soft);
+    box-shadow: 0 4px 14px var(--accent-glow);
 }
 
- .integration-card .icon {
+.integration-card .icon {
     font-size: 20px;
     margin-bottom: 8px;
 }
@@ -493,30 +683,671 @@ textarea:focus {
 .integration-card .name {
     font-size: 0.9em;
     font-weight: 600;
-    color: #444;
+    color: var(--text);
 }
 
 .integration-card .tech {
     font-size: 0.7em;
-    color: #888;
+    color: var(--text-faint);
     margin-top: 4px;
 }
 
+/* ---------- Rodapé ---------- */
 footer {
-    background: #f5f5f5;
+    background: var(--surface-2);
     padding: 20px;
     text-align: center;
-    color: #999;
+    color: var(--text-faint);
     font-size: 0.9em;
-    border-top: 1px solid #ddd;
+    border-top: 1px solid var(--border);
 }
 
-/* Responsive */
+/* ---------- Agendamentos ---------- */
+.schedule-container {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+}
+.sched-card {
+    padding: 10px 12px;
+    border-radius: 8px;
+    border-left: 4px solid;
+    margin-bottom: 0;
+    background: var(--surface-2);
+}
+.sched-card:nth-child(1) { border-color: #7fb8d9; }
+.sched-card:nth-child(2) { border-color: #6cc9a3; }
+.sched-card:nth-child(3) { border-color: #d9c07a; }
+.sched-card:nth-child(4) { border-color: #d9a0c2; }
+
+.sched-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+    font-weight: bold;
+}
+.sched-header .sched-title { font-size: 0.95em; }
+.sched-header .sched-on { font-size: 0.85em; display: flex; align-items: center; gap: 4px; }
+
+.sched-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 5px;
+    font-size: 0.85em;
+}
+.sched-line .sched-icon { width: 20px; text-align: center; }
+
+.sched-days-row { display: flex; gap: 3px; flex-wrap: wrap; }
+.sched-days-row label {
+    cursor: pointer;
+    padding: 2px 5px;
+    background: var(--surface-3);
+    border-radius: 4px;
+    font-size: 0.8em;
+}
+
+.sched-params-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* ---------- Config de canais PWM ---------- */
+.channel-config {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 10px;
+}
+.channel-config summary {
+    transition: background-color 0.2s;
+    color: var(--text);
+    padding: 10px;
+}
+.channel-config summary:hover {
+    background: var(--surface-3) !important;
+}
+.channel-config.enabled summary {
+    background: var(--ok-bg) !important;
+    border-left: 4px solid var(--ok);
+}
+.channel-fields {
+    padding: 15px;
+    border-top: 1px solid var(--border);
+}
+.form-row {
+    display: flex;
+    gap: 15px;
+    flex-wrap: wrap;
+}
+.form-row .form-group {
+    flex: 1;
+    min-width: 120px;
+}
+.form-row .form-group label {
+    font-size: 0.85em;
+    color: var(--text-muted);
+}
+.form-row .form-group input,
+.form-row .form-group select {
+    width: 100%;
+    padding: 6px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    font-size: 0.9em;
+    background: var(--surface);
+    color: var(--text);
+}
+
+/* ---------- Bloco temperatura por canal ---------- */
+.ch-temp-block {
+    margin-top: 14px;
+    padding: 14px 16px 16px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--accent-soft);
+}
+.ch-temp-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--border);
+}
+.ch-temp-header .ch-temp-icon {
+    font-size: 1.05em;
+    line-height: 1;
+}
+.ch-temp-header .ch-temp-title {
+    margin: 0;
+    font-size: 0.95em;
+    font-weight: 600;
+    color: var(--accent);
+}
+.ch-temp-sensor-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    background: var(--surface-2);
+    border-radius: 8px;
+    border-left: 3px solid var(--accent-solid);
+}
+.ch-temp-sensor-row > label {
+    font-size: 0.85em;
+    font-weight: 600;
+    color: var(--text-muted);
+    flex: 0 0 auto;
+    margin: 0;
+}
+.ch-temp-sensor-row > select {
+    flex: 1;
+    padding: 6px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    font-size: 0.9em;
+    background: var(--surface);
+    color: var(--text);
+}
+.ch-temp-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+/* ============================================================
+   ENERGY FLOW
+   ============================================================ */
+.energy-flow-channels-wrapper {
+    display: flex;
+    gap: 20px;
+    align-items: start;
+    justify-content: center;
+}
+
+.energy-flow-container {
+    display: flex;
+    justify-content: center;
+    flex: 0 0 auto;
+}
+
+.flow {
+    display: grid;
+    grid-template-columns: max-content 40px max-content 40px max-content;
+    grid-template-rows: auto 40px auto;
+    grid-template-areas:
+        "pv      l1       inversor l2       bateria"
+        ".       .        v2       .        .       "
+        "rede    l3       casa     l4       diverter";
+    gap: 8px;
+    width: 100%;
+    max-width: 700px;
+    margin: 0 auto;
+    padding: 20px;
+    flex-shrink: 0;
+}
+
+.channels-flow-panel {
+    display: none;
+    flex-direction: column;
+    gap: 12px;
+    padding: 0 10px;
+    min-width: 180px;
+}
+
+.channels-flow-panel h3 {
+    font-size: 1em;
+    margin: 0 0 8px 0;
+    color: var(--text);
+    text-align: center;
+}
+
+.channel-flow-box {
+    width: 240px;
+    min-height: 50px;
+    display: none;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-around;
+    padding: 6px 10px;
+    border: 2px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+    position: relative;
+}
+
+.channel-flow-box.active {
+    border-color: var(--ok);
+}
+
+.channel-flow-header {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    font-size: 0.65em;
+    font-weight: bold;
+    min-width: 50px;
+}
+
+.channel-flow-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--danger);
+}
+
+.channel-flow-box.active .channel-flow-dot {
+    background: var(--ok);
+}
+
+.channel-flow-mode {
+    font-size: 0.65em;
+    padding: 2px 5px;
+    border-radius: 3px;
+    background: var(--surface-3);
+    color: var(--text);
+    margin-left: auto;
+}
+
+.channel-flow-power {
+    font-size: 1.1em;
+    font-weight: bold;
+    color: var(--text);
+    min-width: 60px;
+    text-align: center;
+}
+
+.channel-flow-duty {
+    font-size: 0.85em;
+    color: var(--text-muted);
+    min-width: 35px;
+    text-align: center;
+}
+
+.channel-flow-temp {
+    font-size: 0.65em;
+    color: var(--text-muted);
+    display: none;
+    min-width: 45px;
+    text-align: center;
+}
+
+.channel-flow-temp.visible {
+    display: block;
+}
+
+/* Caixas do fluxo */
+.flow-box {
+    width: 120px;
+    height: auto;
+    min-height: 75px;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--border-strong);
+    border-radius: 16px;
+    background: var(--surface);
+    font-size: 0.95rem;
+    font-weight: bold;
+    color: var(--text);
+    box-shadow: var(--shadow-sm);
+}
+
+.flow-soc {
+    font-size: 0.75rem;
+    margin-top: 2px;
+    color: var(--text-muted);
+}
+
+.gauge-value {
+    font-size: 0.7rem;
+    font-weight: bold;
+    color: var(--text);
+    margin-top: 1px;
+}
+
+.gauge-house-text {
+    font-size: 0.85rem;
+    color: var(--info);
+}
+
+.gauge-bar {
+    width: 90%;
+    height: 6px;
+    background: var(--surface-3);
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 2px;
+}
+
+.gauge-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.5s ease, background-color 0.3s ease;
+    width: 0%;
+}
+
+.gauge-bidirectional {
+    position: relative;
+    background: var(--surface-3);
+}
+
+.gauge-fill-center {
+    position: absolute;
+    height: 100%;
+    top: 0;
+    left: 50%;
+    width: 0%;
+    border-radius: 3px;
+    transition: all 0.5s ease;
+}
+
+.gauge-pv .gauge-fill {
+    background: linear-gradient(90deg, #c0a86b, #d3c088);
+}
+
+.gauge-battery .gauge-fill {
+    background: linear-gradient(90deg, #62b394, #8cc9a8);
+}
+
+.gauge-diverter .gauge-fill {
+    background: linear-gradient(90deg, #3db8cf, #6fd9e8);
+}
+
+.gauge-res .gauge-fill {
+    background: linear-gradient(90deg, #b88475, #cd9c7f);
+}
+
+.flow-temp {
+    font-size: 0.7rem;
+    font-weight: bold;
+    margin-top: 1px;
+    color: #d99595;
+    white-space: nowrap;
+}
+
+.flow-temp-inline {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    margin-top: 1px;
+    line-height: 1;
+}
+
+.temp-inline-icon { font-size: 0.75rem; line-height: 1; }
+.temp-inline-value { font-size: 0.75rem; font-weight: 800; white-space: nowrap; line-height: 1; }
+
+.flow-temps-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 4px;
+    flex-wrap: wrap;
+    max-width: 100%;
+}
+
+.temps-flow-panel {
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 10px;
+    min-width: 140px;
+    align-self: stretch;
+}
+.temps-flow-panel .flow-temp-box {
+    justify-content: space-between;
+    width: 100%;
+}
+
+.flow-temp-box {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 3px 8px;
+    box-shadow: var(--shadow-sm);
+}
+
+.temp-box-icon { font-size: 0.85rem; line-height: 1; }
+.temp-box-label { font-size: 0.7rem; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+.temp-box-value { font-size: 0.8rem; font-weight: 800; white-space: nowrap; line-height: 1; }
+
+.flow-box-res {
+    width: 120px;
+    height: auto;
+    min-height: 60px;
+    padding: 4px 8px;
+}
+
+.res-header {
+    font-size: 0.95rem;
+    font-weight: bold;
+    line-height: 1.2;
+    text-align: center;
+}
+
+.res-content { width: 100%; margin-top: 4px; }
+
+.res-bar-row {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    width: 100%;
+}
+
+.inversor-icon {
+    display: inline-block;
+    transition: transform 0.3s ease;
+}
+
+.inversor-icon.spinning {
+    animation: spin 2s linear infinite;
+}
+
+@keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+/* Linhas de fluxo */
+.flow-line, .flow-line-vertical {
+    position: relative;
+    border-radius: 4px;
+}
+
+.flow-line {
+    height: 8px;
+    align-self: center;
+}
+
+.flow-line-vertical {
+    width: 8px;
+    height: 40px;
+    justify-self: center;
+}
+
+.flow-line span {
+    position: absolute;
+    top: -18px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.8rem;
+    font-weight: bold;
+    white-space: nowrap;
+    color: var(--text);
+}
+
+.flow-line-vertical span {
+    position: absolute;
+    top: 50%;
+    left: 20px;
+    transform: translateY(-50%);
+    font-size: 0.8rem;
+    font-weight: bold;
+    white-space: nowrap;
+    color: var(--text);
+}
+
+.flow-inactive {
+    background: var(--surface-3);
+}
+
+/* Animações de fluxo (cores vivas mantêm-se bem no escuro) */
+.flow-green {
+    background: linear-gradient(90deg, #54b98c 50%, transparent 50%);
+    background-size: 200% 100%;
+    animation: flowRight 3s linear infinite;
+}
+
+.flow-red {
+    background: linear-gradient(270deg, #c98181 50%, transparent 50%);
+    background-size: 200% 100%;
+    animation: flowLeft 4s linear infinite;
+}
+
+.flow-blue {
+    background: linear-gradient(270deg, #3fb3d1 50%, transparent 50%);
+    background-size: 200% 100%;
+    animation: flowLeft 4s linear infinite;
+}
+
+.flow-red-right {
+    background: linear-gradient(90deg, #c98181 50%, transparent 50%);
+    background-size: 200% 100%;
+    animation: flowRight 4s linear infinite;
+}
+
+.flow-green-left {
+    background: linear-gradient(270deg, #54b98c 50%, transparent 50%);
+    background-size: 200% 100%;
+    animation: flowLeft 3s linear infinite;
+}
+
+.flow-green-vertical {
+    background: linear-gradient(180deg, #54b98c 50%, transparent 50%);
+    background-size: 100% 200%;
+    animation: flowDown 3s linear infinite;
+}
+
+.flow-red-vertical {
+    background: linear-gradient(0deg, #c98181 50%, transparent 50%);
+    background-size: 100% 200%;
+    animation: flowUp 4s linear infinite;
+}
+
+@keyframes flowDown {
+    from { background-position: 0 200%; }
+    to   { background-position: 0 -200%; }
+}
+
+@keyframes flowUp {
+    from { background-position: 0 -200%; }
+    to   { background-position: 0 200%; }
+}
+
+@keyframes flowRight {
+    from { background-position: 200% 0; }
+    to   { background-position: -200% 0; }
+}
+
+@keyframes flowLeft {
+    from { background-position: -200% 0; }
+    to   { background-position: 200% 0; }
+}
+
+/* ============================================================
+   RESPONSIVO
+   ============================================================ */
+@media (max-width: 900px) {
+    .energy-flow-channels-wrapper {
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .energy-flow-container {
+        width: 100%;
+    }
+
+    .channels-flow-panel {
+        flex-direction: row;
+        flex-wrap: wrap;
+        justify-content: center;
+        width: 100%;
+        min-width: auto;
+    }
+
+    .channel-flow-box {
+        width: 220px;
+    }
+}
+
+@media (max-width: 700px) {
+    .ch-temp-grid { grid-template-columns: 1fr; }
+
+    .energy-flow-container {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        margin: 0 auto;
+        padding: 0 5px;
+        width: 100%;
+    }
+    .flow {
+        transform: none;
+        grid-template-columns: max-content 20px max-content 20px max-content;
+        grid-template-rows: auto 30px auto;
+        gap: 3px;
+        padding: 10px 5px;
+    }
+    .flow-box {
+        width: 65px;
+        height: auto;
+        min-height: 45px;
+        font-size: 0.65rem;
+        border-width: 2px;
+        border-radius: 12px;
+        padding: 2px;
+    }
+    .flow-box-res {
+        width: 65px;
+        height: auto;
+        min-height: 45px;
+        padding: 2px 4px;
+    }
+    .res-header { font-size: 0.65rem; }
+    .temp-inline-icon { font-size: 0.55rem; }
+    .temp-inline-value { font-size: 0.55rem; }
+    .flow-temps-row { gap: 6px; }
+    .flow-temp-box { padding: 2px 5px; gap: 2px; }
+    .temp-box-icon { font-size: 0.6rem; }
+    .temp-box-label { font-size: 0.55rem; }
+    .temp-box-value { font-size: 0.6rem; }
+    .flow-temp { font-size: 0.55rem; }
+    .flow-line-vertical { height: 30px; }
+    .flow-soc { font-size: 0.55rem; }
+    .flow-line span,
+    .flow-line-vertical span { font-size: 0.6rem; }
+}
+
 @media (max-width: 600px) {
     .status-grid, .power-grid, .sensor-grid, .relay-grid {
         grid-template-columns: 1fr;
     }
-    
+
     .status-grid-with-mode {
         flex-direction: column;
     }
@@ -557,684 +1388,23 @@ footer {
     }
 
     .tab-button.active {
-        border-left-color: #667eea;
+        border-left-color: var(--accent-solid);
         border-bottom: none;
     }
 
     header h1 {
         font-size: 1.5em;
     }
-}
 
-.input-tiny { width: 60px !important; text-align: center; padding: 5px !important; }
-.input-micro { width: 38px !important; text-align: center; padding: 3px !important; font-size: 0.85em; }
-.input-pct { width: 48px !important; text-align: center; padding: 3px !important; font-size: 0.85em; }
-
-/* Schedule Card Styles - Opção C */
-.schedule-container {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-}
-.sched-card {
-    padding: 10px 12px;
-    border-radius: 8px;
-    border-left: 4px solid;
-    margin-bottom: 0;
-}
-.sched-card:nth-child(1) { background: #e3f2fd; border-color: #2196f3; }
-.sched-card:nth-child(2) { background: #e8f5e9; border-color: #4caf50; }
-.sched-card:nth-child(3) { background: #fff3e0; border-color: #ff9800; }
-.sched-card:nth-child(4) { background: #fce4ec; border-color: #e91e63; }
-
-.sched-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 6px;
-    font-weight: bold;
-}
-.sched-header .sched-title { font-size: 0.95em; }
-.sched-header .sched-on { font-size: 0.85em; display: flex; align-items: center; gap: 4px; }
-
-.sched-line {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 5px;
-    font-size: 0.85em;
-}
-.sched-line .sched-icon { width: 20px; text-align: center; }
-
-.sched-days-row { display: flex; gap: 3px; flex-wrap: wrap; }
-.sched-days-row label {
-    cursor: pointer;
-    padding: 2px 5px;
-    background: rgba(255,255,255,0.7);
-    border-radius: 3px;
-    font-size: 0.8em;
-}
-
-.sched-params-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-}
-
-@media (max-width: 600px) {
     .schedule-container {
         grid-template-columns: 1fr;
     }
-}
 
-@media (max-width: 400px) {
-    .sched-card { padding: 8px; }
-    .sched-line { flex-wrap: wrap; }
-}
-
-/* Status badges for inverter models */
-.status-badge {
-    display: inline-block;
-    padding: 4px 10px;
-    border-radius: 12px;
-    font-size: 0.8em;
-    font-weight: 600;
-    margin-right: 8px;
-}
-.status-badge.tested {
-    background: #d4edda;
-    color: #155724;
-}
-.status-badge.testing {
-    background: #fff3cd;
-    color: #856404;
-}
-.status-badge.battery {
-    background: #cce5ff;
-    color: #004085;
-}
-
-/* Dropdown styling */
-select {
-    width: 100%;
-    padding: 10px;
-    border: 1px solid #ddd;
-    border-radius: 4px;
-    font-size: 1em;
-    font-family: inherit;
-    background: white;
-    cursor: pointer;
-}
-select:focus {
-    outline: none;
-    border-color: #667eea;
-    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
-}
-
-/* Status value styles */
-.value.online {
-    color: #27ae60;
-}
-.value.offline {
-    color: #e74c3c;
-}
-
-/* ============================================================
-   NEW ENERGY FLOW GRID SYSTEM
-   ============================================================ */
-
-/* CONTAINER LADO A LADO: Energy Flow + Canais PWM */
-.energy-flow-channels-wrapper {
-    display: flex;
-    gap: 20px;
-    align-items: start;
-    justify-content: center;
-}
-
-.energy-flow-container {
-    display: flex;
-    justify-content: center;
-    flex: 0 0 auto;
-}
-
-/* GRID PRINCIPAL */
-.flow {
-    display: grid;
-    grid-template-columns: max-content 40px max-content 40px max-content;
-    grid-template-rows: auto 40px auto;
-    grid-template-areas:
-        "pv      l1       inversor l2       bateria"
-        ".       .        v2       .        .       "
-        "rede    l3       casa     l4       diverter";
-    gap: 8px;
-    width: 100%;
-    max-width: 700px;
-    margin: 0 auto;
-    padding: 20px;
-    flex-shrink: 0;
-}
-
-/* Canais PWM ao lado direito como boxes do flow */
-.channels-flow-panel {
-    display: none; /* Hidden by default, shown only when at least one channel is active */
-    flex-direction: column;
-    gap: 12px;
-    padding: 0 10px;
-    min-width: 180px;
-}
-
-.channels-flow-panel h3 {
-    font-size: 1em;
-    margin: 0 0 8px 0;
-    color: #333;
-    text-align: center;
-}
-
-.channel-flow-box {
-    width: 240px;
-    min-height: 50px;
-    display: none; /* Hidden by default, shown only when active */
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-around;
-    padding: 6px 10px;
-    border: 3px solid #ccc;
-    border-radius: 12px;
-    background: #fff;
-    box-shadow: 0 4px 10px rgba(0,0,0,0.15);
-    position: relative;
-}
-
-.channel-flow-box.active {
-    border-color: #28a745;
-}
-
-.channel-flow-header {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 1px;
-    font-size: 0.65em;
-    font-weight: bold;
-    min-width: 50px;
-}
-
-.channel-flow-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #dc3545;
-}
-
-.channel-flow-box.active .channel-flow-dot {
-    background: #28a745;
-}
-
-.channel-flow-mode {
-    font-size: 0.65em;
-    padding: 2px 5px;
-    border-radius: 3px;
-    background: #6c757d;
-    color: #fff;
-    margin-left: auto;
-}
-
-.channel-flow-power {
-    font-size: 1.1em;
-    font-weight: bold;
-    color: #333;
-    min-width: 60px;
-    text-align: center;
-}
-
-.channel-flow-duty {
-    font-size: 0.85em;
-    color: #666;
-    min-width: 35px;
-    text-align: center;
-}
-
-.channel-flow-temp {
-    font-size: 0.65em;
-    color: #666;
-    display: none;
-    min-width: 45px;
-    text-align: center;
-}
-
-.channel-flow-temp.visible {
-    display: block;
-}
-
-@media (max-width: 900px) {
-    .energy-flow-channels-wrapper {
+    .form-row {
         flex-direction: column;
-        align-items: center;
-    }
-    
-    .energy-flow-container {
-        width: 100%;
-    }
-    
-    .channels-flow-panel {
-        flex-direction: row;
-        flex-wrap: wrap;
-        justify-content: center;
-        width: 100%;
-        min-width: auto;
-    }
-    
-    .channel-flow-box {
-        width: 220px;
     }
 }
 
-/* CAIXAS — mais baixas + sombra suave */
-.flow-box {
-    width: 120px;
-    height: 60px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    border: 3px solid #ccc;
-    border-radius: 20px;
-    background: #fff;
-    font-size: 0.95rem;
-    font-weight: bold;
-    box-shadow: 0 4px 10px rgba(0,0,0,0.15);
-}
-
-/* SOC */
-.flow-soc {
-    font-size: 0.75rem;
-    margin-top: 2px;
-    color: #333;
-}
-
-/* GAUGES */
-.gauge-value {
-    font-size: 0.7rem;
-    font-weight: bold;
-    color: #333;
-    margin-top: 1px;
-}
-
-.gauge-house-text {
-    font-size: 0.85rem;
-    color: #2196f3;
-}
-
-.gauge-bar {
-    width: 90%;
-    height: 6px;
-    background: #e0e0e0;
-    border-radius: 3px;
-    overflow: hidden;
-    margin-top: 2px;
-}
-
-.gauge-fill {
-    height: 100%;
-    border-radius: 3px;
-    transition: width 0.5s ease, background-color 0.3s ease;
-    width: 0%;
-}
-
-/* Gauge bidireccional (rede) */
-.gauge-bidirectional {
-    position: relative;
-    background: linear-gradient(90deg, #e0e0e0 50%, #e0e0e0 50%);
-}
-
-.gauge-fill-center {
-    position: absolute;
-    height: 100%;
-    top: 0;
-    left: 50%;
-    width: 0%;
-    border-radius: 3px;
-    transition: all 0.5s ease;
-}
-
-/* Cores dos gauges */
-.gauge-pv .gauge-fill {
-    background: linear-gradient(90deg, #ffc107, #ff9800);
-}
-
-.gauge-battery .gauge-fill {
-    background: linear-gradient(90deg, #4caf50, #8bc34a);
-}
-
-.gauge-diverter .gauge-fill {
-    background: linear-gradient(90deg, #00c853, #69f0ae);
-}
-
-.gauge-res .gauge-fill {
-    background: linear-gradient(90deg, #ff5722, #ff9800);
-}
-
-/* Temperature indicator inside resistance flow-box */
-.flow-temp {
-    font-size: 0.7rem;
-    font-weight: bold;
-    margin-top: 1px;
-    color: #d32f2f;
-    white-space: nowrap;
-}
-
-/* Thermometer inline inside flow boxes */
-.flow-temp-inline {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    margin-top: 1px;
-    line-height: 1;
-}
-
-.temp-inline-icon {
-    font-size: 0.75rem;
-    line-height: 1;
-}
-
-.temp-inline-value {
-    font-size: 0.75rem;
-    font-weight: 800;
-    white-space: nowrap;
-    line-height: 1;
-}
-
-/* Temperature sensors row below diverter/resistance (legacy) */
-.flow-temps-row {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    margin-top: 4px;
-    flex-wrap: wrap;
-    max-width: 100%;
-}
-
-/* Painel de sensores de temperatura à esquerda do energy flow */
-.temps-flow-panel {
-    display: none; /* shown via JS when at least one sensor visible */
-    flex-direction: column;
-    gap: 8px;
-    padding: 0 10px;
-    min-width: 140px;
-    align-self: stretch;
-}
-.temps-flow-panel .flow-temp-box {
-    justify-content: space-between;
-    width: 100%;
-}
-
-.flow-temp-box {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    background: rgba(255,255,255,0.85);
-    border: 1.5px solid #ccc;
-    border-radius: 10px;
-    padding: 3px 8px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-}
-
-.temp-box-icon {
-    font-size: 0.85rem;
-    line-height: 1;
-}
-
-.temp-box-label {
-    font-size: 0.7rem;
-    font-weight: 600;
-    color: #555;
-    white-space: nowrap;
-}
-
-.temp-box-value {
-    font-size: 0.8rem;
-    font-weight: 800;
-    white-space: nowrap;
-    line-height: 1;
-}
-
-/* Resistance box: clean power bar only */
-.flow-box-res {
-    width: 120px;
-    height: auto;
-    min-height: 60px;
-    padding: 4px 8px;
-}
-
-.res-header {
-    font-size: 0.95rem;
-    font-weight: bold;
-    line-height: 1.2;
-    text-align: center;
-}
-
-.res-content {
-    width: 100%;
-    margin-top: 4px;
-}
-
-.res-bar-row {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-    width: 100%;
-}
-
-/* Inversor icon animation */
-.inversor-icon {
-    display: inline-block;
-    transition: transform 0.3s ease;
-}
-
-.inversor-icon.spinning {
-    animation: spin 2s linear infinite;
-}
-
-@keyframes spin {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
-}
-
-/* Ajustar tamanho das caixas para caber gauges + temp inline */
-.flow-box {
-    width: 120px;
-    height: auto;
-    min-height: 75px;
-    padding: 4px;
-}
-
-/* LINHAS */
-.flow-line, .flow-line-vertical {
-    position: relative;
-    border-radius: 4px;
-}
-
-.flow-line {
-    height: 8px;
-    align-self: center;
-}
-
-.flow-line-vertical {
-    width: 8px;
-    height: 40px;
-    justify-self: center;
-}
-
-/* VALORES NAS LINHAS */
-.flow-line span {
-    position: absolute;
-    top: -18px;
-    left: 50%;
-    transform: translateX(-50%);
-    font-size: 0.8rem;
-    font-weight: bold;
-    white-space: nowrap;
-    color: #333;
-}
-
-.flow-line-vertical span {
-    position: absolute;
-    top: 50%;
-    left: 20px;
-    transform: translateY(-50%);
-    font-size: 0.8rem;
-    font-weight: bold;
-    white-space: nowrap;
-    color: #333;
-}
-
-/* ESTADO INATIVO */
-.flow-inactive {
-    background: #ddd;
-}
-
-/* ANIMAÇÕES — fluxos ativos */
-.flow-green {
-    background: linear-gradient(90deg, #00c853 50%, transparent 50%);
-    background-size: 200% 100%;
-    animation: flowRight 3s linear infinite;
-}
-
-.flow-red {
-    background: linear-gradient(270deg, #ff5252 50%, transparent 50%);
-    background-size: 200% 100%;
-    animation: flowLeft 4s linear infinite;
-}
-
-.flow-blue {
-    background: linear-gradient(270deg, #2196f3 50%, transparent 50%);
-    background-size: 200% 100%;
-    animation: flowLeft 4s linear infinite;
-}
-
-/* Rede: importar (rede → casa) - vermelho para a direita */
-.flow-red-right {
-    background: linear-gradient(90deg, #ff5252 50%, transparent 50%);
-    background-size: 200% 100%;
-    animation: flowRight 4s linear infinite;
-}
-
-/* Rede: exportar (casa → rede) - verde para a esquerda */
-.flow-green-left {
-    background: linear-gradient(270deg, #00c853 50%, transparent 50%);
-    background-size: 200% 100%;
-    animation: flowLeft 3s linear infinite;
-}
-
-.flow-green-vertical {
-    background: linear-gradient(180deg, #00c853 50%, transparent 50%);
-    background-size: 100% 200%;
-    animation: flowDown 3s linear infinite;
-}
-
-.flow-red-vertical {
-    background: linear-gradient(0deg, #ff5252 50%, transparent 50%);
-    background-size: 100% 200%;
-    animation: flowUp 4s linear infinite;
-}
-
-/* DIREÇÃO DAS ANIMAÇÕES */
-@keyframes flowDown {
-    from { background-position: 0 200%; }
-    to   { background-position: 0 -200%; }
-}
-
-@keyframes flowUp {
-    from { background-position: 0 -200%; }
-    to   { background-position: 0 200%; }
-}
-
-@keyframes flowRight {
-    from { background-position: 200% 0; }
-    to   { background-position: -200% 0; }
-}
-
-@keyframes flowLeft {
-    from { background-position: -200% 0; }
-    to   { background-position: 200% 0; }
-}
-
-/* RESPONSIVO - Energy Flow */
-@media (max-width: 700px) {
-    .energy-flow-container {
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        margin: 0 auto;
-        padding: 0 5px;
-        width: 100%;
-    }
-    .flow {
-        transform: none;
-        grid-template-columns: max-content 20px max-content 20px max-content;
-        grid-template-rows: auto 30px auto;
-        gap: 3px;
-        padding: 10px 5px;
-    }
-    .flow-box {
-        width: 65px;
-        height: auto;
-        min-height: 45px;
-        font-size: 0.65rem;
-        border-width: 2px;
-        border-radius: 12px;
-        padding: 2px;
-    }
-    .flow-box-res {
-        width: 65px;
-        height: auto;
-        min-height: 45px;
-        padding: 2px 4px;
-    }
-    .res-header {
-        font-size: 0.65rem;
-    }
-    .temp-inline-icon {
-        font-size: 0.55rem;
-    }
-    .temp-inline-value {
-        font-size: 0.55rem;
-    }
-    .flow-temps-row {
-        gap: 6px;
-    }
-    .flow-temp-box {
-        padding: 2px 5px;
-        gap: 2px;
-    }
-    .temp-box-icon {
-        font-size: 0.6rem;
-    }
-    .temp-box-label {
-        font-size: 0.55rem;
-    }
-    .temp-box-value {
-        font-size: 0.6rem;
-    }
-    .flow-temp {
-        font-size: 0.55rem;
-    }
-    .flow-line-vertical {
-        height: 30px;
-    }
-    .flow-soc {
-        font-size: 0.55rem;
-    }
-    .flow-line span,
-    .flow-line-vertical span {
-        font-size: 0.6rem;
-    }
-}
-
-/* Ecrãs muito pequenos (<400px) */
 @media (max-width: 400px) {
     .flow {
         grid-template-columns: max-content 15px max-content 15px max-content;
@@ -1254,286 +1424,33 @@ select:focus {
         min-height: 40px;
         padding: 2px 3px;
     }
-    .res-header {
-        font-size: 0.58rem;
-    }
-    .temp-inline-icon {
-        font-size: 0.5rem;
-    }
-    .temp-inline-value {
-        font-size: 0.5rem;
-    }
-    .flow-temps-row {
-        gap: 4px;
-        flex-direction: column;
-    }
-    .flow-temp-box {
-        padding: 1px 4px;
-        gap: 2px;
-    }
-    .temp-box-icon {
-        font-size: 0.5rem;
-    }
-    .temp-box-label {
-        font-size: 0.5rem;
-    }
-    .temp-box-value {
-        font-size: 0.5rem;
-    }
-    .flow-temp {
-        font-size: 0.5rem;
-    }
-    .flow-line-vertical {
-        height: 25px;
-    }
+    .res-header { font-size: 0.58rem; }
+    .temp-inline-icon { font-size: 0.5rem; }
+    .temp-inline-value { font-size: 0.5rem; }
+    .flow-temps-row { gap: 4px; flex-direction: column; }
+    .flow-temp-box { padding: 1px 4px; gap: 2px; }
+    .temp-box-icon { font-size: 0.5rem; }
+    .temp-box-label { font-size: 0.5rem; }
+    .temp-box-value { font-size: 0.5rem; }
+    .flow-temp { font-size: 0.5rem; }
+    .flow-line-vertical { height: 25px; }
     .flow-line span,
-    .flow-line-vertical span {
-        font-size: 0.55rem;
-    }
+    .flow-line-vertical span { font-size: 0.55rem; }
+    .sched-card { padding: 8px; }
+    .sched-line { flex-wrap: wrap; }
 }
 
-/* PWM Multi-Channel Configuration */
-.channel-config {
-    background: #f8f9fa;
-    border: 1px solid #dee2e6;
-    border-radius: 8px;
-    margin-bottom: 10px;
-}
-.channel-config summary {
-    transition: background-color 0.2s;
-}
-.channel-config summary:hover {
-    background: #dee2e6 !important;
-}
-.channel-config.enabled summary {
-    background: #d4edda !important;
-    border-left: 4px solid #28a745;
-}
-.channel-fields {
-    padding: 15px;
-    border-top: 1px solid #dee2e6;
-}
-.form-row {
-    display: flex;
-    gap: 15px;
-    flex-wrap: wrap;
-}
-.form-row .form-group {
-    flex: 1;
-    min-width: 120px;
-}
-.form-row .form-group label {
-    font-size: 0.85em;
-    color: #495057;
-}
-.form-row .form-group input,
-.form-row .form-group select {
-    width: 100%;
-    padding: 6px 10px;
-    border: 1px solid #ced4da;
-    border-radius: 4px;
-    font-size: 0.9em;
-}
-@media (max-width: 600px) {
-    .form-row {
-        flex-direction: column;
-    }
-}
+/* ---------- Inputs compactos ---------- */
+.input-tiny { width: 60px !important; text-align: center; padding: 5px !important; }
+.input-micro { width: 38px !important; text-align: center; padding: 3px !important; font-size: 0.85em; }
+.input-pct { width: 48px !important; text-align: center; padding: 3px !important; font-size: 0.85em; }
 
-/* === v130 Bloco de controlo por temperatura por canal === */
-.ch-temp-block {
-    margin-top: 14px;
-    padding: 14px 16px 16px;
-    border: 1px solid #dee2e6;
-    border-radius: 8px;
-    background: #ffffff;
-    box-shadow: inset 0 0 0 1px rgba(102, 126, 234, 0.05);
+/* ---------- Detalhes colapsáveis ---------- */
+details summary {
+    color: var(--text);
+    padding: 8px 4px;
 }
-.ch-temp-header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 12px;
-    padding-bottom: 8px;
-    border-bottom: 2px solid #f1f3f5;
-}
-.ch-temp-header .ch-temp-icon {
-    font-size: 1.05em;
-    line-height: 1;
-}
-.ch-temp-header .ch-temp-title {
-    margin: 0;
-    font-size: 0.95em;
-    font-weight: 600;
-    color: #667eea;
-}
-.ch-temp-sensor-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 12px;
-    padding: 10px 12px;
-    background: #f8f9fa;
-    border-radius: 6px;
-    border-left: 3px solid #667eea;
-}
-.ch-temp-sensor-row > label {
-    font-size: 0.85em;
-    font-weight: 600;
-    color: #495057;
-    flex: 0 0 auto;
-    margin: 0;
-}
-.ch-temp-sensor-row > select {
-    flex: 1;
-    padding: 6px 10px;
-    border: 1px solid #ced4da;
-    border-radius: 4px;
-    font-size: 0.9em;
-    background: #fff;
-}
-.ch-temp-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-}
-@media (max-width: 700px) {
-    .ch-temp-grid { grid-template-columns: 1fr; }
-    .ch-temp-sensor-row {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 6px;
-    }
-}
-.ch-temp-card {
-    border: 1px solid #dee2e6;
-    border-radius: 6px;
-    background: #f8f9fa;
-    overflow: hidden;
-    transition: background 0.2s, border-color 0.2s;
-}
-.ch-temp-card-min { border-top: 3px solid #20c997; }
-.ch-temp-card-max { border-top: 3px solid #fd7e14; }
-.ch-temp-card-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    background: #ffffff;
-    border-bottom: 1px solid #e9ecef;
-    font-size: 0.88em;
-    font-weight: 600;
-    color: #343a40;
-    cursor: pointer;
-    user-select: none;
-    margin: 0;
-}
-.ch-temp-card-head input[type="checkbox"] {
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    cursor: pointer;
-}
-.ch-temp-card-dot {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    flex-shrink: 0;
-}
-.ch-temp-card-dot-min { background: #20c997; }
-.ch-temp-card-dot-max { background: #fd7e14; }
-.ch-temp-card-body {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-    padding: 10px 12px;
-    background: #fafbfc;
-}
-.ch-temp-field { display: flex; flex-direction: column; gap: 4px; }
-.ch-temp-field label {
-    font-size: 0.78em;
-    color: #6c757d;
-    font-weight: 500;
-}
-.ch-temp-field input {
-    padding: 5px 8px;
-    border: 1px solid #ced4da;
-    border-radius: 4px;
-    font-size: 0.88em;
-    background: #fff;
-}
-.ch-temp-card:has(.ch-temp-min-enabled:not(:checked)) .ch-temp-card-body,
-.ch-temp-card:has(.ch-temp-max-enabled:not(:checked)) .ch-temp-card-body {
-    opacity: 0.45;
-    pointer-events: none;
-}
-.ch-temp-card:has(.ch-temp-min-enabled:checked) { border-color: #20c997; background: #f1fbf6; }
-.ch-temp-card:has(.ch-temp-max-enabled:checked) { border-color: #fd7e14; background: #fff7ef; }
-
-/* === v130b Banda + Seguranca === */
-.ch-temp-subtitle {
-    margin: -4px 0 12px;
-    font-size: 0.82em;
-    color: #6c757d;
-    line-height: 1.35;
-}
-.ch-temp-section-title {
-    margin: 14px 0 8px;
-    font-size: 0.88em;
-    font-weight: 700;
-    color: #495057;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    border-top: 1px dashed #dee2e6;
-    padding-top: 10px;
-}
-.ch-temp-block .ch-temp-card { margin-bottom: 10px; }
-.ch-temp-block .ch-temp-card:last-child { margin-bottom: 0; }
-.ch-temp-card-auto    { border-top: 3px solid #0d6efd; }
-.ch-temp-card-manual  { border-top: 3px solid #6f42c1; }
-.ch-temp-card-safety  { border-top: 3px solid #dc3545; }
-.ch-temp-card-dot-auto    { background: #0d6efd; }
-.ch-temp-card-dot-manual  { background: #6f42c1; }
-.ch-temp-card-dot-safety  { background: #dc3545; }
-.ch-temp-band-body   { grid-template-columns: 1fr 1fr; }
-.ch-temp-safety-body { grid-template-columns: 1fr 1fr 1fr; }
-@media (max-width: 700px) {
-    .ch-temp-band-body, .ch-temp-safety-body { grid-template-columns: 1fr; }
-}
-.ch-temp-note {
-    margin: 0;
-    padding: 8px 12px 10px;
-    background: #fafbfc;
-    font-size: 0.78em;
-    color: #6c757d;
-    line-height: 1.4;
-    border-top: 1px dashed #e9ecef;
-}
-/* Dim/tint for new cards */
-.ch-temp-card:has(.ch-temp-auto-enabled:not(:checked)) .ch-temp-card-body,
-.ch-temp-card:has(.ch-temp-auto-enabled:not(:checked)) .ch-temp-note,
-.ch-temp-card:has(.ch-temp-manual-enabled:not(:checked)) .ch-temp-card-body,
-.ch-temp-card:has(.ch-temp-manual-enabled:not(:checked)) .ch-temp-note {
-    opacity: 0.45;
-    pointer-events: none;
-}
-.ch-temp-card:has(.ch-temp-auto-enabled:checked)    { border-color: #0d6efd; background: #eff6ff; }
-.ch-temp-card:has(.ch-temp-manual-enabled:checked)  { border-color: #6f42c1; background: #f5f0fb; }
-.ch-temp-card-safety:has(.ch-temp-min-enabled:checked) { border-color: #dc3545; background: #fdf1f3; }
-.ch-temp-card-safety:has(.ch-temp-min-enabled:not(:checked)) .ch-temp-card-body,
-.ch-temp-card-safety:has(.ch-temp-min-enabled:not(:checked)) .ch-temp-note {
-    opacity: 0.45;
-    pointer-events: none;
-}
-
-/* Collapsible temperature blocks (details/summary) */
-details > summary > span:first-child {
-    transition: transform 0.2s ease;
-}
-details[open] > summary > span:first-child {
-    transform: rotate(90deg);
-}
-details > summary::-webkit-details-marker {
-    display: none;
+details {
+    background: var(--surface);
+    border: 1px solid var(--border);
 }

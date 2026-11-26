@@ -1,0 +1,81 @@
+========================================
+SolarDiverter PRO v2.0.0
+========================================
+
+Release Date: 2026-10-03
+Build: 2.0.0-pro-build5
+
+WHAT'S NEW IN BUILD 5 (vs build 4)
+----------------------------------
+- FIX: pagina OTA dedicada (ota.html) nao enviava o header CSRF
+  X-SolarDiverter: 1 -> o firmware rejeitava o POST com "Security header
+  missing" e era impossivel atualizar firmware/SPIFFS por essa pagina
+  (a UI principal nunca teve o problema).
+  Corrigido no ota.html + SPIFFS regenerado. Firmware recompilado com
+  BUILD_NUMBER 5 (codigo identico ao build 4).
+- Para atualizar um dispositivo com o SPIFFS antigo: usar a UI principal
+  (Sistema -> Firmware, que ja envia o header) ou USB.
+
+WHAT'S NEW IN BUILD 4 (vs build 3)
+----------------------------------
+- BUG FIX: canal ficava preso apos Boost (nao voltava ao AUTO).
+  Sintoma: seletor global mostrava AUTO mas o dispositivo nao aquecia;
+  so voltava a funcionar depois de clicar na opcao AUTO.
+  Causa: durante o boost os canais passam a BOOST; se a config era gravada
+  nesse intervalo (comando MQTT do HA, save na UI), o flash ficava com os
+  canais em BOOST. Num reboot o prev-mode perdia-se e, ao expirar o timer
+  do canal, este revertia para OFF (default) e ficava la para sempre.
+  Correcoes:
+    * Cura no boot: canal em BOOST apos reboot reverte para o modo global
+      (CH1) / AUTO (restantes) e persiste.
+    * Expiração/cancelamento de boost (HTTP, MQTT, legacy) restauram os
+      modos por canal E gravam-nos no flash.
+    * Boost com potencia 0% e ignorado em vez de bloquear o AUTO.
+    * Cancelamento legacy MQTT restaura tambem os modos por canal.
+
+WHAT'S NEW IN BUILD 3 (vs build 2)
+----------------------------------
+- BUG FIX: hora "desconfigurava" ~24h apos o boot.
+  O re-sync NTP diario usava configTime(0,0,server), que no core
+  arduino-esp32 3.x repoe internamente o timezone para UTC. O fuso
+  configurado nao era reaplicado -> o relogio saltava para UTC.
+  Correcao: NTP inicia e re-sincroniza com configTzTime() e o re-sync
+  usa g_config.timezone (a copia do boot ficava desatualizada).
+  Aplicado em PRO e LITE (system_core.cpp).
+
+SECURITY (mantido do build 1)
+-----------------------------
+- CSRF: POSTs exigem header X-SolarDiverter: 1
+- Rate limiting: 25 req/s, bloqueio 5s
+- OTA: autenticacao Web + MD5 (X-MD5)
+- Auth: password min. 8 chars, obrigatoria para ativar
+- Sanitizacao de input (XSS); segredos mascarados nos logs
+- AP de setup WPA2 (password: solardiverter)
+- Ver SECURITY.md para o modelo completo
+
+FIRMWARE INFO
+-------------
+Version: 2.0.0 (build 5)
+Flash Usage: ~89.5% of 1.50 MB (OTA: 2x 1.5 MB app partitions)
+Platform: ESP32 (Espressif32)
+Framework: Arduino
+
+SPIFFS INFO
+-----------
+Size: 917 504 bytes (896 KB)
+Partition: spiffs (Web UI files only, no config.json)
+Inclui o fix do ota.html (header CSRF no upload).
+
+FIRST BOOT BEHAVIOR
+-------------------
+After fresh install (erase_flash + write_flash):
+- Device creates WiFi AP: "SolarDiverter-Setup"
+- Password: solardiverter
+- Access: http://192.168.4.1
+- Configure WiFi in Setup tab
+- Device reboots and connects to your network
+- IMPORTANT: enable Web Authentication (System tab) required for OTA
+
+CHANGES FROM v1.3.6
+--------------------
+See CHANGELOG.md (v2.0.0-pro sections — build 1 a 5)

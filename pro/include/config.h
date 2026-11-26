@@ -274,7 +274,7 @@ struct EnergySourceConfig {
     char mqtt_topic_soc[64] = "";       // Topic for battery SOC (optional)
     
     // GoodWe SEMS Portal Cloud (fonte goodwe_sems)
-    char sems_plant_id[32] = "";    // ID da central (powerStationId) no SEMS Portal
+    char sems_plant_id[48] = "";    // ID da central (powerStationId) no SEMS Portal (GUID 36 chars)
 
     // Battery sign inversion (for inverters with different conventions)
     bool invert_battery_sign = false;   // If true, battery_power is multiplied by -1

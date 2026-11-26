@@ -1,0 +1,77 @@
+========================================
+SolarDiverter PRO v2.0.0
+========================================
+
+Release Date: 2026-10-03
+Build: 2.0.0-pro-build6
+
+WHAT'S NEW IN BUILD 6 (vs build 5)
+----------------------------------
+- BOOTSTRAP OTA: excecao para atualizacao remota de UIs antigas (pre-v2.0).
+  Um dispositivo com UI antiga (sem header CSRF) e firmware novo ficava
+  bloqueado: /update e /update-spiffs eram rejeitados com "Security header
+  missing" e sem USB nao havia forma de atualizar o SPIFFS via DNS.
+  Excecao aplicada:
+    * /update e /update-spiffs isentos do header CSRF (upload de ficheiro
+      nao e forjavel cross-site).
+    * Com auth desativada, upload OTA permitido (comportamento pre-v2.0);
+      com auth ativa, as credenciais Basic continuam obrigatorias.
+  Fluxo suportado: dispositivo v1.3.6 remoto -> enviar firmware build 6
+  pela UI antiga -> apos reboot, enviar o spiffs.bin pela UI antiga ->
+  UI nova instalada e tudo normalizado.
+
+WHAT'S NEW IN BUILD 5 (vs build 4)
+----------------------------------
+- FIX: pagina OTA dedicada (ota.html) nao enviava o header CSRF
+  X-SolarDiverter: 1 -> "Security header missing". Corrigido + SPIFFS
+  regenerado. (A UI principal nunca teve o problema.)
+
+WHAT'S NEW IN BUILD 4 (vs build 3)
+----------------------------------
+- BUG FIX: canal ficava preso apos Boost (nao voltava ao AUTO) — cura no
+  boot, persistencia dos restauros, boost 0% ignorado, cancelamento legacy
+  MQTT restaura canais.
+
+WHAT'S NEW IN BUILD 3 (vs build 2)
+----------------------------------
+- BUG FIX: hora "desconfigurava" ~24h apos o boot (configTime repunha o TZ
+  para UTC) — NTP usa agora configTzTime() + g_config.timezone.
+
+SECURITY (mantido do build 1; build 6 adiciona a excecao OTA)
+-----------------------------
+- CSRF: POSTs exigem header X-SolarDiverter: 1 (EXCECAO: /update e
+  /update-spiffs, para bootstrap remoto de UIs antigas)
+- Rate limiting: 25 req/s, bloqueio 5s
+- OTA: com auth ativa, credenciais Basic obrigatorias + MD5 (X-MD5);
+  com auth desativada, upload permitido (pre-v2.0)
+- Auth: password min. 8 chars, obrigatoria para ativar
+- Sanitizacao de input (XSS); segredos mascarados nos logs
+- AP de setup WPA2 (password: solardiverter)
+- Ver SECURITY.md para o modelo completo
+
+FIRMWARE INFO
+-------------
+Version: 2.0.0 (build 6)
+Flash Usage: ~89.5% of 1.50 MB (OTA: 2x 1.5 MB app partitions)
+Platform: ESP32 (Espressif32)
+Framework: Arduino
+
+SPIFFS INFO
+-----------
+Size: 917 504 bytes (896 KB)
+Partition: spiffs (Web UI files only, no config.json)
+Inclui o fix do ota.html (header CSRF no upload).
+
+FIRST BOOT BEHAVIOR
+-------------------
+After fresh install (erase_flash + write_flash):
+- Device creates WiFi AP: "SolarDiverter-Setup"
+- Password: solardiverter
+- Access: http://192.168.4.1
+- Configure WiFi in Setup tab
+- Device reboots and connects to your network
+- IMPORTANT: enable Web Authentication (System tab) required for OTA
+
+CHANGES FROM v1.3.6
+--------------------
+See CHANGELOG.md (v2.0.0-pro sections — build 1 a 6)

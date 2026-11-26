@@ -299,6 +299,7 @@
                 });
 
                 xhr.open('POST', endpoint);
+                xhr.setRequestHeader('X-SolarDiverter', '1'); // CSRF v2.0 — obrigatório
                 xhr.send(formData);
 
             } catch (error) {

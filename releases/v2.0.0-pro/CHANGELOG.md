@@ -1,0 +1,522 @@
+﻿# Changelog — SolarDiverter
+
+## v2.0.0-pro — 6 September 2026 (build 47)
+
+### 🔐 Segurança — hardening IoT (build 47 — 6 September 2026)
+
+- **CSRF**: todos os POSTs exigem header `X-SolarDiverter: 1` (a UI própria envia; páginas cross-site não conseguem) — bloqueia configuração/reinicio/factory-reset via páginas maliciosas na LAN.
+- **Rate limiting ativo**: 25 req/s máx. em endpoints autenticados, bloqueio 5s (429). (O código existia mas nunca era chamado — agora é aplicado.)
+- **OTA seguro**: `/update` e `/update-spiffs` exigem **Autenticação Web ativa** (password definida) + verificação de **integridade MD5** (`X-MD5` calculado pela UI); POST sem ficheiro deixou de reiniciar o dispositivo (bug corrigido).
+- **Validação de credenciais**: password de auth com mínimo de 8 caracteres; impossível ativar auth sem password.
+- **Sanitização de input (XSS)**: device_name, nomes de canais PWM/sensores, duckdns subdomain e ntp_server são sanitizados antes de guardar.
+- **AP de setup protegido**: `SolarDiverter-Setup` passa a usar WPA2 com password `solardiverter` (documentada no manual/SECURITY.md).
+- **`/setup_config` só em modo SETUP**: em modo normal as credenciais WiFi mudam-se apenas via `/config` autenticado.
+- **Segredos mascarados nos logs**: o dump de debug do `config.json` no boot imprime passwords como `********`.
+- Novo documento **`SECURITY.md`** com o modelo de segurança, limitações e boas práticas.
+
+---
+
+## v1.3.6-pro — 2 September 2026 (build 46)
+
+### Opção de tema no firmware + contraste corrigido (build 46 — 2 September 2026)
+
+- **NOVO — Opção de tema guardada no firmware**: novo campo `ui_theme` na config (persistido em `config.json`, aplicado em qualquer navegador). Selector "Tema da Interface" na aba Sistema (🌙 Escuro / ☀️ Claro) + toggle rápido no header — ambos sincronizados e gravados no dispositivo.
+- **Tema claro = aspeto original**: o modo claro volta ao visual original pré-tema (fundo gradiente roxo `#667eea→#764ba2`, cards brancos, botões roxos) — reproduzido fielmente via tokens CSS.
+- **FIX — contraste no tema escuro**: ~260 cores hard-coded do tema claro original (caixas `#f5f5f5`/`#e8f5e9`/`#fff3cd`, texto `#666`, badges de estado, tabelas do scanner Modbus, canais PWM, OTA, alertas) convertidas em variáveis CSS com valores por tema. O Modbus Scanner, os canais PWM ("Canal 1" antes do hover) e todos os callouts ficam agora legíveis no escuro.
+- **i18n**: chaves de tema adicionadas em PT/EN/ES/FR/DE/IT.
+
+---
+
+## v1.3.6-pro — 1 September 2026 (build 45)
+
+### Fixes (build 45 — 1 September 2026)
+
+- **FIX — dropdown de redes WiFi vazio no primeiro acesso ao AP de setup**: no ESP32 o 1º scan após ligar o AP falha ou vem vazio com frequência (rádio a estabilizar) e não havia retry — o firmware devolvia logo erro/vazio e a página só mostrava as redes ao desligar e voltar a ligar ao AP. Agora: scan pré-iniciado em background ao ligar o AP + até 3 retries automáticos no firmware + até 4 retries no JS da página de setup (clique manual continua disponível como último recurso).
+- **FIX — WebUI da bateria AC desatualizada no dispositivo**: o buildfs empacota `pro/data/*.gz` (gerados por `compress_pro.py`), e esses ficheiros não tinham sido regenerados após as alterações em `pro/data_src/`. Regenerados (index.html, script.js, setup.html).
+- **NOVO — Tema escuro sóbrio (UI)**: `style.css` reescrito com design system de tokens CSS — paleta estilo OpenGridWorks: fundo quase preto azulado (`#06060c`), painéis slate (`#0a0f1a`), bordas muito subtis (8%) e acento ciano (`#22d3ee`). Cores de estado e fluxos em tons abafados. Toggle claro/escuro no header (🌙/☀️, guardado em `localStorage`; escuro por omissão) e gráficos canvas com cores adaptadas ao tema. Só altera o visual — toda a lógica e funcionalidades mantêm-se.
+
+---
+
+## v1.3.6-pro — 31 August 2026 (build 44)
+
+### Bateria AC — Zendure SolarFlow (build 44 — 31 August 2026)
+
+- **NOVO — Zendure SolarFlow (2400 AC+ / 2400 AC / 2400 Pro / 1600 AC+ / 800)**: bateria AC via API HTTP local (sem cloud) — `GET /properties/report` na porta 80. SOC lido de `electricLevel` (fallback `packData[0].socLevel`); potência calculada `packInputPower − outputPackPower` (+ = carga, − = descarga).
+- **UI**: novo tipo "Zendure SolarFlow" no dropdown da bateria AC; os campos Modbus (slave ID, registos) ficam ocultos automaticamente para baterias HTTP; porta muda para 80 por omissão.
+- **Requisito**: manter o **HEMS desativado** na app Zendure (senão o smart-matching sobrepõe as consignas manuais).
+
+---
+
+## v1.3.5-pro — 31 August 2026 (build 43)
+
+### Bateria AC — correções Marstek + novas baterias (build 43 — 31 August 2026)
+
+- **FIX — presets Marstek alinhados com o mapa verificado do ViperRNMC**: Venus E v3 → SOC 34002 (÷10) / potência 30001 (int16); Venus E v1/v2 → SOC 32104 (×1) / potência 32102 (int32, 2 registos). Os presets anteriores estavam trocados entre v2/v3 (o "v2" usava o mapa do v3 e vice-versa).
+- **FIX — escala do SOC e largura da potência agora configuráveis** na secção avançada da bateria AC: escala ÷10/×1, 16/32-bit, troca de palavras (Little Endian), inversão de sinal e FC3/FC4.
+- **NOVO — Marstek Venus A e Venus D** no dropdown da bateria AC (SOC 34002 ÷10 / potência 30001 int16).
+- **NOVO — Anker SOLIX Solarbank Max AC / 4 E5000 Pro** via Modbus TCP nativo: SOC reg 10014 (×1, FC4), potência reg 10008 (int32, FC4, sinal invertido). Requer "Third-Party Control" ativo na app Anker; apenas 1 cliente Modbus em simultâneo.
+- **Compatibilidade**: configurações antigas mantêm o comportamento anterior (÷10 fixo, int16, FC03) — os novos campos avançados só se aplicam a configurações guardadas com esta versão (`profile_id: ac_battery_v2`). Não é necessário reconfigurar instalações existentes.
+
+---
+
+## v1.3.4-pro — 20 August 2026 (build 42)
+
+### Integração Solplanet / AISWEI (build 42 — 20 August 2026)
+
+- **NOVO — `solplanet_http` (WiFi Dongle / Stick — API local)**: tal como as integrações Shelly, basta inserir o IP do dongle. Auto-detecta porta **8484 (HTTP, firmware antigo)** ⇄ **443 (HTTPS, firmware novo, certificado auto-assinado)**. Lê PV (`pac`), rede (`pac` do contador, +importa/−exporta) e bateria (`soc`/`pb`) em híbridos. Poll de 1 pedido por ~5 s para não bloquear o dongle (ESP32 frágil).
+- **NOVO — `solplanet_ailogger_tcp`**: Ai-Logger via Modbus TCP (porta 9999, unit 239, FC04 conforme UM0058). PV = potência total do site (reg 36100, int32); rede = contador SDM630 (reg 36156, **float32 IEEE-754**).
+- **NOVO — `solplanet_direct_tcp` / `solplanet_hybrid_tcp`**: RS-485 directo via adaptador TCP (ex: Elfin-EW11). Slave ID por defeito **3** (MB001 ASW GEN). PV reg 1370 (31371, S32 input FC04); rede reg 1111 (41112, S32 holding FC03); híbrido com SOC reg 1621 (31622, escala 0.01) e bateria reg 1618 (31619, S32).
+- **FIX — Modbus genérico**: adicionado suporte a function code por registo (FC03/FC04 mistos), leitura float32 IEEE-754 big-endian e divisor de SOC configurável (0.01/0.1/1x).
+
+---
+
+## v1.3.3-pro — 3 June 2026 (build 38)
+
+### Correções — Fontes PV Secundárias (build 38 — 3 June 2026)
+
+- **FIX crítico — PV secundários não apareciam no Energy Flow**: os valores das fontes PV secundárias (PV1/PV2) eram **substituídos** em vez de **somados** ao PV da fonte principal. Agora `solar_production_w += pv_sum` — o PV total reflete sempre fonte principal + todos os leitores PV configurados.
+- **FIX — `getPvPower()` retornava 0 para valores negativos em modo PV**: os Shelly reportam exportação/produção como potência negativa (CT orientado para exportação). Todos os sources em `pv_mode` passam a usar `fabsf()` — o sinal é ignorado:
+  - `ShellyPmMiniGen3Source` (Shelly PM Mini Gen3 - Fonte PV)
+  - `Shelly3EMHttpSource` (Shelly 3EM - Fonte PV)
+  - `ShellyProHttpSource` (Shelly Pro 3EM - Fonte PV)
+- **FIX — PV secundário com 0 W ao boot sobrescrevia fonte principal**: `ShellyHttpSource` não sobrepunha `getLastUpdateMs()` — o valor padrão retornava `millis()`, tornando a fonte sempre "fresca" mesmo antes do primeiro poll. `solar_production_w` era substituído por 0 durante os primeiros segundos. Corrigido com rastreio explícito de `last_update_ms_` (iniciado a 0; `lu==0` → não fresco).
+- **NOVO — `shelly_http_pv`**: novo tipo de fonte para **Shelly EM Gen1 como medidor PV dedicado** — usa o canal 0 (primeiro CT) como produção solar em vez do canal 1. Disponível no dropdown "Modelo / Série" como _"Shelly EM (Gen1) — Fonte PV"_.
+
+---
+
+## v1.3.3-pro — 1 June 2026 (build 37)
+
+### New Features (builds 24–37 — 1 June 2026)
+- **i18n literal keys (boost) fixed** in ES/FR/DE/IT; race condition on initial WebUI load resolved.
+- **Shelly polling** reduced from 1000 ms to 20 000 ms — WebUI loads instantly without timeouts.
+- **Channel 1 not starting after reboot** and OFF button sometimes ignored by scheduler — both fixed.
+- **WebUI polling** reduced from 500 ms to 2000 ms — no timeouts, no console errors.
+- **Universal proportional algorithm**: adaptive thresholds based on % of `rated_load_w`, guaranteed anti-overshoot, reduced cooldowns.
+- **AUTO starts without requiring OFF→AUTO** cycle; interface 5–6× faster (GZIP 82%); inverter dropdown fixed after reboot.
+
+## v1.3.3-pro — 1 June 2026 (build 23)
+
+### New Features (build 23 — 1 June 2026)
+- **Medidor de Carga Real (PRO)**: novo subsistema `LoadMeter` que liga um **Shelly Plug/1PM (Gen1, Gen2, Gen3)** em série com a resistência/diverter para medir a potência real consumida, substituindo a estimativa calculada por `(duty/255) × rated_load_w`.
+  - Detecção automática da geração do Shelly: tenta `/rpc/Shelly.GetStatus` (Gen2/Gen3 — campos `switch:0.apower`, `pm1:0.apower`, `pm1:0.act_power`) e fallback para `/status` (Gen1 — `meters[0].power`, `emeters[0].power`).
+  - Autenticação HTTP Basic opcional (username + password).
+  - Polling a cada 2s; fallback automático para estimativa PWM se o medidor ficar sem resposta por >5s.
+  - Flag `load_power_from_meter` exposta no GET `/api/status` para saber se o valor é real ou estimado.
+  - UI completa no separador **Medidores** (secção "Medidor de Carga Real PRO"): enable toggle, campo IP, campos de autenticação, indicador de leitura ao vivo.
+  - Persistência completa em SPIFFS (`/config.json`). Password nunca enviada em claro para o browser (mascarada com `********`).
+
+## v1.1.3-lite — 1 June 2026
+
+### New Features
+- **External Load Meter (LITE)**: connect a Shelly Plug or 1PM (Gen1/Gen2/Gen3) in series before the SolarDiverter to measure real consumed power. Replaces PWM estimate — REAL badge in energy flow dashboard, live reading panel in WebUI.
+- **i18n HTML rendering fix**: hints with `<code>`, `<strong>`, `<br>` tags now render correctly in WebUI (was showing raw HTML text).
+- **Energy flow REAL badge**: Resistência node shows green REAL badge when load meter is active.
+- **load-meter-live panel**: moved outside form element; flex layout with ⚡ icon and live watt reading.
+
+---
+
+## v1.3.3-pro (Stable) — 15 May 2026 (build 18)
+
+### Melhorias (build 18 — 15 May 2026)
+- **WiFi Setup — IP atribuído exibido imediatamente**: durante a configuração inicial, o dispositivo testa a ligação WiFi antes de reiniciar (mantendo o AP activo por até 20s). Se a ligação for bem-sucedida, o IP obtido é exibido em destaque na página de confirmação e uma aba com esse IP é aberta automaticamente no browser. Elimina a necessidade de consultar o router ou usar mDNS para descobrir o IP após configuração. Implementado tanto na versão LITE como PRO.
+
+## v1.3.3-pro (Stable) — 12 May 2026 (build 17)
+
+### New Features (build 17 — 12 May 2026)
+- **Bateria AC Acoplada — Marstek Venus E via Modbus TCP**: nova secção no separador Medidores permite configurar uma bateria AC independente (sem inversor híbrido). Suporta:
+  - **Marstek Venus E v3** — porta Ethernet nativa, ligação directa ao router (Modbus TCP, IP:502, slave 1, SOC reg 32104 ÷10, potência reg 32102 int16).
+  - **Marstek Venus E v1/v2** — via conversor RS485→TCP (ex: Elfin-EW11), registos 34002/30001.
+  - Todos os registos Modbus configuráveis via UI (secção avançada colapsável) para compatibilidade com outros modelos de bateria.
+  - Quando ativa, o SOC e a potência da bateria AC substituem os valores do inversor principal em `battery_soc` e `battery_power_w` — a **protecção de descarga** (`battery_discharge_threshold_w`), **SOC mínimo** e **modo prioridade bateria** já configurados actuam automaticamente sem necessidade de alterações adicionais.
+  - Polling a cada 5s (backoff para 15s após 3 falhas consecutivas); timeout de dados 60s; `ac_battery_error` exposto no `/api/status`.
+  - Sinal de potência: positivo = a carregar, negativo = a descarregar (convenção SolarDiverter).
+  - Estado ao vivo (SOC%, Potência W, Online/Erro) visível directamente na secção de configuração.
+  - Suporte completo GET/POST `/config` e GET `/api/status` com campo `source_battery_status`.
+
+## v1.3.3-pro (Stable) — 12 May 2026 (build 15)
+
+### Correções (builds 12–15 — 12 May 2026)
+- **MQTT — slider de boost causava entidades momentaneamente indisponíveis** (build 15): ao mover o slider `boost_duration` no HA, o PubSubClient desligava e o broker publicava o LWT "offline" — entidades unavailable durante ~1-2s. Causa raiz: buffer de 1024 bytes partilhado entre RX e TX; publicar o estado imediatamente após receber o comando causava colisão RX/TX → overflow → desconexão. Corrigido: buffer 1024 → 2048 bytes (`setBufferSize(2048)`) + delay de 100ms antes de publicar a resposta (`pending_publish_after_ms_`).
+- **BOOST via HA não funcionava** (build 14): o handler MQTT de `mode` cancelava o boost em qualquer comando, incluindo quando a entidade SELECT re-confirmava o modo actual (ex: `mode=AUTO` estando já em AUTO). Corrigido: o boost só é cancelado quando `new_mode != g_config.pwm.mode`.
+- **BOOST — expiração não respeitava modo por canal** (build 14): ao expirar, o firmware repunha sempre `LoadMode::AUTO` independentemente do modo anterior. Corrigido: cada canal regressa ao `ch_boost_prev_mode[i]` guardado antes do boost.
+- **OLED — ecrã BOOST activo** (build 13): quando BOOST está activo, o display muda automaticamente para ecrã dedicado (`⚡ BOOST ACTIVO`) com duty% em fonte grande, barra de progresso e tempo restante. Regressa ao ecrã ENERGY automaticamente ao terminar.
+- **MQTT — throttle de publicação 5s → 2s** (build 13): intervalo mínimo entre publicações periódicas de estado reduzido para 2000ms, melhorando responsividade no HA.
+- **MQTT — publicação imediata após comando** (build 12): após qualquer comando recebido (`mode`, `boost`, `manual_duty`, etc.), o estado é publicado no mesmo ciclo (< 100ms). HA confirma instantaneamente sem reenvio.
+- **MQTT — publicação imediata após reconexão** (build 12): `pending_state_publish_ = true` definido logo após ligação bem-sucedida; evita entidades "unavailable" até ao próximo ciclo de 5s.
+- **Boot protection — apenas bloqueia `mode=OFF`** (build 12): anteriormente todos os comandos `mode` eram bloqueados 30s após boot. Agora só `OFF` é bloqueado (evita mensagem retida do HA sobrescrever o modo no arranque); `AUTO` e `MANUAL` passam imediatamente.
+
+### Bug Fixes
+- **Sensores binários MQTT sempre a OFF**: o campo `payload_on` era comparado com a string em bruto do JSON em vez do valor booleano desserializado. Todos os sensores binários (boost ativo, prioridade bateria, modo AUTO, etc.) passaram a reportar `ON`/`OFF` corretamente no Home Assistant.
+- **Percentagem do BOOST inconsistente entre canais e painel Boost**: o painel de canal calculava `round(duty * 100 / 255)` (arredondamento JS) mas a API C++ usava truncagem inteira `(duty * 100) / 255`. Corrigido com `roundf()` no C++ para alinhar com `Math.round()` do JS; o valor de entrada é agora preservado em `g_system_state.boost_duty_pct` sem perda de arredondamento.
+- **Modo Boost bloqueado quando modo global estava OFF**: a lógica de `load_control.cpp` verificava `mode != AUTO` antes de executar o Boost, o que impedia o Boost de arrancar se o modo global era OFF. O caminho OFF sem Boost agora é tratado separadamente, permitindo Boost sobre modo OFF.
+- **Proteção térmica TRIAC contornada durante Boost**: a verificação de temperatura máxima do TRIAC era ignorada no caminho do Boost — o aquecimento forçado continuava mesmo com o TRIAC sobreaquecido. A guarda de temperatura é agora aplicada antes de qualquer duty no modo Boost.
+- **PWM a mostrar 100% no estado após desligar (modo OFF)**: o caminho OFF apenas chamava `pwm_driver_->setDuty(0)` no canal 0 legacy mas não limpava `g_system_state.ch_duty[]`. O servidor HTTP lia os valores desatualizados e reportava 100% na UI com 0 W. Corrigido: o caminho OFF percorre os 4 canais e zera tanto o hardware como o estado.
+- **Histórico SOC perdido após reboot**: o ring buffer de SOC (`soc_hist`) nunca era gravado em NVS — o gráfico ficava vazio durante os primeiros 30 min após reinício. Adicionado save/load em NVS (`soc_hist`, `soc_idx`, `soc_filled`); `saveToNVS()` é agora chamado após cada amostra de SOC.
+- **SOC=0 gravado indevidamente**: a guarda `soc_pct < 0.0f` permitia que SOC=0 fosse gravado quando não existe bateria configurada, produzindo uma linha plana a 0% no gráfico. Corrigido para `soc_pct <= 0.0f`.
+- **Potência exibida no Diverter inconsistente com configuração**: quando o campo global "Potência Nominal Carga" era alterado, os canais PWM com `rated_load_w` igual ao valor anterior não eram sincronizados. Corrigido: ao guardar, canais com o valor anterior são automaticamente atualizados para o novo valor global.
+- **Modo de trabalho revertia no HA após comando MQTT**: `processMQTT()` chamava `publishState(..., config_)` imediatamente após `mqtt_mgr_.update()` — o callback já tinha alterado `g_config.pwm.mode`, mas `config_` (cópia local) ainda tinha o valor antigo. O HA recebia o modo anterior e revertia o select. Corrigido: `config_.pwm.mode`, `.manual_duty` e `.max_duty` são agora sincronizados a partir de `g_config` antes de cada `publishState` em `processMQTT()`.
+- **Boost regressava sempre a 80% ao ativar pelo HA**: o endpoint HTTP `POST /api/boost` usava `doc["duty_pct"] | 80` como fallback — quando o HA envia o switch ON sem `duty_pct` no payload, o duty forçava 80% ignorando o valor configurado. Corrigido: fallback alterado para `g_system_state.boost_duty_pct` (último valor configurado pelo utilizador).
+- **Valores de potência fictícios sem fonte de dados**: ao configurar "Nenhum" como fonte, os campos `solar_production_w`, `grid_power_w`, `excess_power_w`, etc. mantinham os últimos valores lidos de uma sessão anterior (ou valores simulados). Corrigido: em `updatePower()`, quando `type == "none"`, todos os valores de potência são explicitamente zerados e `source_error`/`data_timeout` são limpos.
+- **Estado da fonte "Nenhum" com cor verde/vermelha e IP**: a área de estado mostrava a fonte com classe CSS `online`/`offline` e tentava anexar IP mesmo para `type == "none"`. Corrigido: quando `source_type === 'none'`, mostra "Sem fonte de dados configurada" com estilo neutro (sem cor) e sem IP.
+
+### New Features
+- **Opção "Nenhum" na configuração de fonte**: utilizadores sem leitura solar/rede podem agora seleccionar "Nenhum" (Sem fonte de dados) no seletor de inversor/fonte. O diverter funciona em modo MANUAL ou BOOST sem tentar ligar a qualquer dispositivo. O modo AUTO não fica disponível.
+
+### Deployment
+- Pasta: [releases/v1.3.3-pro/](releases/v1.3.3-pro/)
+- Firmware: `firmware_pro.bin` — 1 388 048 bytes (Flash: 88.3%)
+- Build: `1.3.3-pro-build17`
+- SHA256: `816A43416A547864E7DF5DF8E442343A3CF0FB0C72F6689164AD5F8EF8D8BD6D`
+
+---
+
+## v1.3.2-pro (Stable) — 7 May 2026
+
+### New Features
+- **8 slots de sondas DS18B20**: subiu de 5 para 8 sensores no barramento 1-Wire (água, TRIAC, ambiente, extra1..extra5). Os novos slots (`extra4`, `extra5`) são totalmente configuráveis via UI com nome editável e atribuição de endereço, alinhados com o limite prático do GPIO2 partilhado.
+- **Nome do sensor de Ambiente editável**: novo campo `env_name` permite renomear o sensor de ambiente na UI (até 24 caracteres). O nome é mostrado em todos os locais do dashboard e do MQTT discovery.
+- **Controlo Térmico por canal PWM** (totalmente novo):
+  - Cada um dos 4 canais pode associar **uma sonda** específica (água, TRIAC, ambiente, extra1..extra5) ou ficar sem sonda.
+  - **Temperatura mínima**: força o canal para um *duty* mínimo configurável (0–100%) enquanto a sonda associada estiver abaixo do limiar — ideal para aquecimento por piso radiante, depósito secundário ou pré-aquecimento programado.
+  - **Temperatura máxima**: ejecta o canal da cascata quando a sonda associada atinge o limiar — protege cargas térmicas individuais sem afectar os restantes canais. A cascata redistribui o duty pelos canais ainda válidos.
+  - **Histerese individual** (°C) por canal evita oscilação perto dos limiares.
+  - O controlo aplica-se em **modo cascata e modo single-channel** — funciona mesmo sem `cascade_enabled`.
+
+### Compatibilidade & Prioridades
+- **Backwards-compatible**: todos os novos campos têm valores seguros por defeito (sondas extra4/5 vazias, controlo térmico por canal desligado). Configurações v1.2.x carregam sem alteração.
+- **Min Temp global** (`min_temp_water`) continua activo como rede de segurança para canais sem `temp_sensor_role` atribuído.
+- **TRIAC Max Temp global** mantém prioridade absoluta — protecção de hardware comum a todos os canais.
+- Ordem de prioridade: TRIAC Max Temp (global) > Min Temp Safety (global) > **Per-Channel Max Temp (novo)** > Cascade > **Per-Channel Min Temp (novo)**.
+
+### Technical
+- `MAX_SENSORS` 5 → 8 em `temperature_sensor.h` (~5% extra read time, ainda < 200ms typical).
+- `SensorsConfig` aditivo: `extra4_id/name`, `extra5_id/name`, `env_name`.
+- `PWMChannelConfig` adiciona 7 campos por canal: `temp_sensor_role` (str), `temp_min_enabled`, `temp_min_C`, `temp_min_duty` (0–255), `temp_max_enabled`, `temp_max_C`, `temp_hysteresis_C`.
+- Novo helper estático `resolveChannelTempC()` em `load_control.cpp` mapeia o role string para a leitura de temperatura corrente, respeitando flags de erro de sensor.
+- `applyDutyAll()` reescrito para integrar eviction (max-temp) e force (min-temp) com hysteresis state per-channel persistente entre ciclos.
+- Endpoints HTTP `GET/POST /config` expõem os novos campos (`sensors.env_name`, `sensors.extra4_id/name`, `sensors.extra5_id/name`, e os 7 campos térmicos por canal em `pwm_channels[]`).
+- 132 chaves de tradução adicionadas (22 chaves × 6 idiomas: PT/EN/ES/FR/DE/IT).
+- Bumped: `SOLARDIVERTER_VERSION_MAJOR/MINOR/PATCH 1/3/0`, `SOLARDIVERTER_VERSION "1.3.0-pro"` em `pro/include/version.h`.
+
+### Hardware (Recomendação)
+- O DS18B20 pode operar a 5V (melhor margem de ruído em cabos longos), mas o **resistor pull-up de 4.7 kΩ no pino de dados deve ir ao 3,3V** (não ao 5V), para proteger a entrada do GPIO2 do ESP32 (VIH máx ≈ 3,6V). Esta nota aplica-se à configuração actual descrita pelo utilizador (VCC 5V + pull-up 4,7k para 5V).
+
+### Deployment
+- Pasta: [releases/v1.3.0-pro/](releases/v1.3.0-pro/) — `firmware_pro.bin`, `spiffs.bin`, `flash.bat`, `erase.bat`, `esptool.exe`.
+
+---
+
+## v1.2.0-pro (Stable) — 29 April 2026
+
+### New Features
+- **Cascata Multi-Canal (Multi-Channel Cascade)**: Distribuição automática do excedente solar por múltiplas cargas em sequência. Quando o canal 1 atinge o limiar de transbordo (`spillover_on_pct`, default 90%), o excedente passa para o canal 2, depois para o 3 e 4. Permite controlar até 4 cargas independentes (ex.: cilindro → climatização → carro elétrico → bomba de piscina).
+- **Histeresse anti-oscilação**: Cada canal tem dois limiares — `spillover_on_pct` (90% default) e `spillover_off_pct` (80% default), evitando ligar/desligar repetidamente perto do ponto de transbordo.
+- **Ordem de cascata configurável** via Web UI: o utilizador define a sequência de prioridade dos canais (1 → 4) sem mexer em hardware.
+- **Por-canal**: nome, potência nominal (W), duty máximo, ordem na cascata, limiar ON %, limiar OFF % — tudo configurável via interface web (aba **Canais PWM**).
+- **6 idiomas**: traduções completas para PT/EN/ES/FR/DE/IT da nova UI de cascata.
+
+### Compatibilidade & Prioridades
+- **Backwards-compatible**: `cascade_enabled = false` por defeito → comportamento idêntico a v1.1.x (apenas Canal 1 é controlado).
+- **Schedules** continuam a sobrepor-se à cascata no canal alvo do agendamento (sem alteração).
+- **Min Temp Safety** mantém prioridade absoluta (nível 6) sobre cascata e AUTO (nível 10).
+- **Peak Shaving** e **Battery Priority** aplicam-se ANTES da distribuição em cascata — primeiro decide-se o `current_duty_` global, depois espalha-se pelos canais.
+
+### Technical
+- Novos campos persistidos em `/config.json` SPIFFS: `pwm_cascade_enabled` (bool) e por-canal `order` (1–4), `spillover_on_pct` (10–100), `spillover_off_pct` (0–99).
+- Endpoints HTTP `GET/POST /config` actualizados com os novos campos no array `pwm_channels[]`.
+- Centralização: novo helper `LoadControl::applyDutyAll()` substitui todas as 15 chamadas `pwm_driver_->setDuty(current_duty_)` no AUTO path — single source of truth para distribuição multi-canal.
+- Bumped: `SOLARDIVERTER_VERSION_MAJOR/MINOR/PATCH 1/2/0`, `SOLARDIVERTER_VERSION "1.2.0-pro"` em `pro/include/version.h`.
+
+### Deployment
+- Pasta: [releases/v1.2.0-pro/](releases/v1.2.0-pro/) — `firmware_pro.bin` (1,235,856 B / 39% Flash), `spiffs.bin` (917,504 B), `flash.bat`, `erase.bat`, `esptool.exe`.
+- ZIP: [releases/v1.2.0-pro.zip](releases/v1.2.0-pro.zip).
+- **Migração**: configuração existente é totalmente preservada. Após `Save All` no novo firmware, os campos de cascata ficam gravados com defaults seguros (`cascade_enabled=false`).
+
+---
+
+## v1.1.3-pro (Stable) — 26 April 2026
+
+### Bug Fixes
+- **NVS persistence (CRÍTICO)**: `source.profile_id` (marca/modelo do inversor) agora é gravado e restaurado em NVS via novo par `setStr/getStr "src_profile"` em `pro/include/nvs_config.h`. Antes, após reinício, o dropdown da UI mostrava "-- Selecione a marca --" mesmo quando a fonte de dados estava operacional.
+- **TCP socket leak (HTTP drivers)**: Corrigido em todos os drivers HTTP (`shelly_http`, `shelly_gen3`, `shelly_3em`, `shelly_pro`, `fronius`, `freeds`, `freepocket`, `easyhan`, `enphase_envoy`). Agora todos têm `client.setTimeout(2000)`, `http.setTimeout(2000)` e `client.stop()` em todos os caminhos de saída — elimina esgotamento de sockets após uptime prolongado.
+
+### Safety
+- **Modo Prioridade Bateria** agora ON por defeito de fábrica (`config.h`, `config_manager.h`, `nvs_config.h`). Evita descarga acidental da bateria em sistemas híbridos no primeiro arranque.
+
+### UI / UX
+- **Configuração da fonte**: Campos *Porta* e *Modbus ID* (principal + PV1 + PV2) ocultos por defeito — só visíveis para protocolos Modbus/SunSpec.
+- **Modbus Scanner**: Encapsulado em `<details><summary>` colapsado por defeito.
+- **Aba Sensores**: 5 sub-secções com fundos coloridos e bordas laterais (azul / verde / âmbar / lilás) para separação visual clara.
+- **Aba Rede**: 3 blocos coloridos (azul=WiFi, verde=DHCP/IP, âmbar=DNS) seguindo o mesmo padrão.
+
+### Technical
+- Bumped: `SOLARDIVERTER_VERSION_PATCH 3`, `SOLARDIVERTER_VERSION "1.1.3-pro"` em `pro/include/version.h`.
+- Sem migração necessária — NVS legado continua válido; após `Save All`, o `src_profile` fica gravado.
+- Build: PlatformIO `espressif32 6.12.0`, ArduinoJson 7.4.2, partição `huge_app.csv` (3MB app / 1MB SPIFFS).
+
+### Deployment
+- Pasta: [releases/v1.1.3-pro/](releases/v1.1.3-pro/) — `firmware_pro.bin` (1,232,576 B), `spiffs.bin` (917,504 B), `flash.bat`, `esptool.exe`, `data/`.
+- ZIP: [releases/v1.1.3-pro.zip](releases/v1.1.3-pro.zip) (≈7.0 MB).
+- Validado em ESP32 PRO @ COM4 — firmware + SPIFFS gravados com sucesso.
+
+---
+
+## v1.1.2 (Stable) — 23 April 2026
+
+### Bug Fixes
+- **Schedules**: Corrigido problema onde checkbox "Usar sensor temp." revertia para ativado após guardar
+- **SPIFFS persistence**: Campos `use_temp_sensor` e `channel_id` agora persistem corretamente no SPIFFS
+
+### New Features  
+- **Multi-Channel PWM**: Seletor de canal (Canal 1-4) em cada schedule individual
+  - Canal 1 = GPIO 25 (Geral), Canal 2 = GPIO 26, Canal 3 = GPIO 33, Canal 4 = GPIO 5
+  - Configuração unificada nos schedules — Canal 1 removido da seção multi-canal para evitar duplicação
+- **SMA WebConnect HTTP Authentication**: 
+  - Campo porta agora configurável (9080 por defeito ou 80 para firmware antigo)
+  - Suporte completo para login WebConnect (`User`/`Installer` + password)
+  - Session management automático — re-login em caso de expiração da sessão
+- **UI Polish**: Canal 1 (Geral) oculto na seção "Canais PWM Adicionais (2–4)" para eliminar confusão com "Parâmetros de Controlo"
+
+### Technical
+- **Config chain**: `use_temp_sensor` e `channel_id` agora salvam/carregam via config.h → config_manager.h → http_server.cpp → script.js
+- **Load control**: `processSchedules()` agora usa `setDuty(channel_id, duty)` em vez de `setDuty(duty)` genérico
+- **SMA driver**: Login via POST `/dyn/login.json`, dados via POST `/dyn/getDashValues.json?sid=<session>`
+
+### Deployment
+- LITE: Totalmente sincronizado com PRO nas funcionalidades base
+- PRO: Funcionalidades PRO específicas mantidas (multi-canal, activação, etc.)
+- Ambos testados e prontos para upload via COM4
+
+---
+
+# Changelog — SolarDiverter v1.0.3 → v1.1.1
+
+## 1. Arquitectura & Refactoring
+
+### Camada de Abstração de Fontes de Energia
+- **NOVO**: Interface plugável `EnergySource` com API padronizada — substitui fontes Shelly EM/3EM hardcoded
+- **NOVO**: `SourceFactory` cria fontes dinamicamente a partir da configuração — selecção por dropdown no WebUI
+- **NOVO**: `EnergySourceCapabilities` — cada fonte declara o que fornece (export, PV, SOC, ESS, dados por fase)
+- **NOVO**: Rastreio de frescura de dados (`getLastUpdateMs()`) para fontes lentas
+- **NOVO**: Métodos por fase (`getPhase1Power()`, etc.) e cálculo de margem por fase
+
+### Novo Módulo DiverterLogic
+- **NOVO**: `DiverterLogic::calculateDiverterPower()` — algoritmo hierárquico de 4 níveis:
+  - Nível 4: Limite dinâmico de carga da bateria (`max_charge_power`)
+  - Nível 3: Potência ESS disponível (monitorização de potência da bateria)
+  - Nível 2: SOC-only (SOC > 95%)
+  - Nível 1: Exportação de rede apenas (fallback universal)
+- Protecção contra descarga de bateria em todos os níveis
+
+### Sistema de Config Dual NVS/SPIFFS
+- **NOVO**: Classe `NVSConfig` — armazenamento NVS atómico para definições críticas (WiFi, MQTT, PWM)
+- **NOVO**: `ConfigManager` — estratégia dual: NVS primeiro (mais fiável), SPIFFS como fallback
+- **NOVO**: Saves limitados em taxa (`CONFIG_SAVE_MIN_INTERVAL_MS = 2000`) para evitar desgaste da flash
+- **NOVO**: Auto-reconstrução do SPIFFS a partir do NVS se JSON corrompido
+
+### Logging Centralizado
+- **NOVO**: Buffer circular `LogBuffer` — 50×128 chars fixos, zero fragmentação de heap
+- **NOVO**: Timestamps com NTP nos logs (fallback para `millis()`)
+- **NOVO**: Filtragem por nível (`LOG_ERROR`, `LOG_WARN`, `LOG_INFO`, `LOG_DEBUG`)
+- **NOVO**: Nível de produção via build flag: `-D LOG_LEVEL_RELEASE=1` (apenas WARN+ERROR)
+
+### Sistema de Activação
+- **NOVO** (LITE): Activação Ed25519 via `lite_activation.h` — verificação de assinatura libsodium contra Chip ID
+- **NOVO** (PRO): Equivalente `pro_activation.h`
+- Chaves de activação persistem no NVS entre reflashes
+
+---
+
+## 2. Integrações de Fontes de Energia (3 → 27+)
+
+A v1.0.3 suportava apenas **Shelly EM**, **Shelly 3EM** e **Modbus RTU inverter**. A v1.1.1 adiciona:
+
+### Contadores Shelly
+| Fonte | Protocolo |
+|---|---|
+| Shelly EM (Gen1) | HTTP |
+| Shelly Pro 3EM (Gen2) | HTTP |
+| Shelly Gen3 | HTTP |
+| Shelly 3EM (com fases) | HTTP |
+
+### Inversores Modbus TCP
+| Fonte |
+|---|
+| FoxESS |
+| Growatt |
+| Solax TCP |
+| GoodWe |
+| Sigenergy |
+| Solis/Ginlong TCP |
+| Huawei SUN2000 |
+| SolarEdge (SunSpec) |
+| SMA Sunny Boy/Tripower |
+| Generic Modbus TCP |
+
+### Contadores Modbus RTU
+| Fonte |
+|---|
+| SDM120/DDS238 |
+| Solax RTU |
+| Solis RTU |
+
+### Integrações HTTP
+| Fonte |
+|---|
+| Fronius Solar API |
+| FreeDS |
+| FreePocket (Solax) |
+| Solax Cloud |
+| Enphase Envoy (v5+v7 JWT) |
+| EasyHAN |
+| Onofre HAN (SSE) |
+
+### Outros
+| Fonte |
+|---|
+| MQTT Energy Source (subscrição de tópicos para rede/solar/bateria/SOC) |
+| Simulated (testes) |
+
+### Base de Dados de Perfis de Inversores
+- **NOVO**: `inverter_profiles.json` — base de dados JSON com marcas, modelos, tipos de ligação, portas por defeito e dicas
+- Selecção por dropdown em cascata no WebUI (Marca → Modelo → preenche IP/porta/Modbus ID automaticamente)
+
+---
+
+## 3. Novas Funcionalidades — LITE
+
+| Funcionalidade | Detalhes |
+|---|---|
+| **Perfis multi-inversor** | Selecção de 27+ marcas via dropdown no WebUI |
+| **Protecção por fase** | Antes exclusivo PRO; agora disponível na LITE via Shelly 3EM |
+| **Prioridade de Bateria (ON por defeito)** | Desvia apenas energia que iria para a rede |
+| **i18n — 6 idiomas** | PT, EN, ES, FR, DE, IT via sistema `data-i18n` |
+| **Selector de fuso horário** | Dropdown Região/Cidade com string TZ POSIX automática |
+| **WiFi backup SSID** | Fallback automático para WiFi secundário após 2 falhas de reconexão |
+| **IP Estático / DHCP** | Configuração manual de IP/gateway/subnet/DNS |
+| **Autenticação HTTP** | Username/password para acesso ao WebUI |
+| **Protecção brute-force** | 3 falhas → lockout de 25s, delay de 2s por falha |
+| **Rate limiting** | Máximo de 25 req/s com protecção DoS |
+| **Portal cativo** | Auto-redirect em modo AP (detecção de probes Android/iOS/Windows) |
+| **Setup de first-boot** | `firstboot.flag` → redirect para `setup.html` |
+| **Ficheiros gzip** | HTML/CSS/JS comprimidos servidos do SPIFFS |
+| **OTA firmware + SPIFFS** | Upload de firmware e filesystem via web |
+| **Timeout de dados** | PWM → 0 após 60s sem leituras de energia |
+| **Monitorização de erros da fonte** | Contagem de falhas consecutivas |
+| **Temp mínima (Legionella)** | Temp mínima configurável com histerese e PWM forçado |
+| **Bandas de temperatura** | Modos AUTO e MANUAL respeitam bandas min/max de temp da água |
+| **Agendamentos por dia da semana** | Bitmask de dias activos por slot de agendamento |
+| **Toggle sensor temp por agendamento** | Activar/desactivar controlo de temperatura por agendamento |
+| **Sensores extra de temperatura** | Até 6 sensores (water, triac, env, extra, extra2, extra3) |
+| **Flags de saúde dos sensores** | Detecção de erro por sensor |
+| **Frequência PWM por canal** | Frequência independente por canal PWM |
+| **Carga nominal por canal (W)** | Para estimativa precisa de energia |
+| **MQTT HA Discovery** | Criação automática de entidades: sensors, binary sensors, selects, numbers |
+| **Comandos MQTT** | Controlo remoto via MQTT (set mode, PWM, etc.) |
+| **Display com 3 páginas** | Energia → Temperaturas → Info (versão, chip ID) |
+| **Display timeout** | Tempo configurável de desligar ecrã (defeito 180s) |
+| **Password WiFi AP** | Modo AP agora requer password `12345678` (antes aberto) |
+| **Campos Modbus TCP genérico** | Registos configuráveis: grid_reg, pv_reg, soc_reg, etc. |
+| **Suporte Modbus trifásico** | `phase_count`, `grid_reg_l2/l3`, `load_reg/l2/l3` para Victron e similares |
+| **Inversão sinal bateria** | Toggle para inversores com convenção invertida |
+| **WiFi scan assíncrono** | Scan não-bloqueante com resultados em cache |
+
+---
+
+## 4. Funcionalidades Exclusivas PRO
+
+| Funcionalidade | Detalhes |
+|---|---|
+| **4 canais PWM com desfasamento** | Phase shift automático entre canais (GPIO 25, 26, 33, 5) |
+| **Histórico de Energia** | 48h horário + 30 dias diário com persistência NVS + histórico SOC (48×30min) + histórico potência (192×15min) |
+| **Gestão Tarifária** | Bi-horário / Tri-horário, aquecimento forçado em vazio, limitação PWM em ponta |
+| **Boost Mode MQTT** | Boost temporizado de PWM com restauro automático |
+| **Modbus Scanner** | Auto-descoberta de dispositivos e registos Modbus TCP com detecção heurística |
+| **Modbus Universal Source** | Mapeamento de registos configurável via JSON |
+| **Detecção termostato saturado** | Detecta quando resistência está cheia (PWM alto + exportação ou bateria cheia) |
+| **Tracking de consumo da casa** | Leitura directa de consumo via fontes que o fornecem (ex: Victron) |
+| **OTA** | **NOVO na v1.1.1 PRO** — não disponível na v1.0.3 PRO. Partição alterada de `huge_app` (3MB, sem OTA) para 1.5MB com OTA |
+
+---
+
+## 5. Alterações WebUI
+
+| Alteração |
+|---|
+| **Navegação por tabs**: Status, Meters, Power, Temperature, MQTT, Network, System, Logs |
+| **Sistema de tradução i18n** via atributos `data-i18n` e JSON de idiomas |
+| **Selector de idioma** no tab Sistema com bandeiras de país 🇵🇹🇬🇧🇩🇪🇪🇸🇫🇷🇮🇹 |
+| **Selector de fuso horário**: Região → Cidade com string TZ POSIX automática |
+| **Selector de perfil de inversor**: Marca → Modelo em cascata |
+| **Página de setup WiFi** (`setup.html`) para portal cativo de first-boot |
+| **Campos DHCP/IP estático** |
+| **Campos WiFi backup SSID** |
+| **Banners de alerta em tempo real**: timeout de dados, corte térmico, agendamento activo, erro de fonte, falha de sensor |
+| **Secção de config de segurança de temperatura** (temp mínima Legionella) |
+| **Controlos de bandas de temperatura** para modos AUTO/MANUAL |
+| **Campos avançados Modbus TCP genérico** (endereços de registo, escala, endianness, FC) |
+
+---
+
+## 6. Alterações na Estrutura de Configuração
+
+| Estrutura | Mudança |
+|---|---|
+| `WiFiConfig` | **NOVO**: `ssid_backup`, `password_backup`, `dhcp`, `static_ip`, `gateway`, `subnet`, `dns1`, `dns2` |
+| `Shelly3EMConfig` | **NOVO**: `phase_mode`, `diverter_phase`, `diverter_phase_max_w`, `phase_protection_enabled` |
+| `EnergySourceConfig` | **INTEIRAMENTE NOVO**: 30+ campos para tipo, profile_id, IP, porta, Modbus ID, registos genéricos, escala, pinos RTU, tópicos MQTT, config de fases, inversão de sinal bateria, opções 32-bit/swap/endian |
+| `AuthConfig` | **NOVO struct**: `enabled`, `username`, `password` |
+| `PWMChannelConfig` | **NOVO struct**: por canal `enabled`, `min/max_duty`, `ramp_time_ms`, `mode`, `manual_duty`, `rated_load_w`, `frequency`, `name` |
+| `PWMConfig` | **REESTRUTURADO**: agora contém `PWMChannelConfig channels[]` (1 para LITE, 4 para PRO) |
+| `SensorConfig` | **EXPANDIDO**: `extra2_id/name`, `extra3_id/name` adicionados |
+| `ScheduleConfig` | **NOVOS campos**: `days` (bitmask dia-da-semana), `use_temp_sensor` |
+| `SystemConfig` | **NOVOS campos**: `language`, `ntp_server`, `timezone`, `display_timeout_s`, `auto_temp_band_*`, `manual_temp_band_*`, `min_temp_enabled/water/hysteresis/pwm`, `battery_priority_mode`, `battery_discharge_threshold_w` |
+| `SystemConfig` (PRO) | **ADICIONAL**: `TariffConfig tariff`, `thermostat_detect_enabled`, `min_battery_soc` (defeito 80% vs 0% na LITE) |
+| `PowerData` | **NOVOS campos**: `phase1/2/3_power_w`, `has_phase_data`, `phase_margin_w`, `house_power_w` (PRO) |
+| `SensorData` | **NOVOS campos**: `temp_extra2`, `temp_extra3`, flags `*_sensor_error`, `sensors_found` |
+
+---
+
+## 7. Build System & Deployment
+
+| Alteração | Detalhes |
+|---|---|
+| **LTO activado** (LITE) | `-flto` para Link-Time Optimization |
+| **Build flags** | `FIRMWARE_LITE=1` / `FIRMWARE_PRO=1` para compilação condicional |
+| **Partição PRO alterada** | `huge_app.csv` (3MB, sem OTA) → partição padrão (1.5MB + OTA) |
+| **Scripts de flash** | `esptool.exe` + `flash.bat` + `erase.bat` incluídos nos pacotes de release |
+| **`firstboot.flag`** | Incluído na imagem SPIFFS; activa portal cativo no primeiro boot |
+| **Empacotamento de releases** | Binários pré-compilados em `releases/v1.1.1-{lite,pro}-beta/` |
+| **Scripts de compressão** | `compress_lite.py`, `compress_pro.py` para gzip de web assets |
+
+---
+
+## 8. Melhorias de Segurança
+
+| Funcionalidade | Detalhes |
+|---|---|
+| **Autenticação HTTP** | Username/password opcional para WebUI |
+| **Lockout brute-force** | 3 falhas → lockout 25s, delay 2s por tentativa falhada, janela rolling de 5min |
+| **Rate limiting** | Máximo 25 req/s, protecção DoS |
+| **Sanitização de input** | `sanitizeString()` em todos os inputs HTTP |
+| **Auth obrigatória para OTA** | Uploads rejeitados sem credenciais válidas |
+| **Password AP WiFi** | Modo AP alterado de aberto para WPA2 (`12345678`) |
+| **Activação Ed25519** | Verificação criptográfica de licença via libsodium |
+
+---
+
+## 9. Segurança & Fiabilidade
+
+| Funcionalidade | Detalhes |
+|---|---|
+| **Timeout de dados** | PWM → 0 após 60s sem leituras; auto-recuperação quando dados retomam |
+| **Tracking de erros da fonte** | Contador de falhas consecutivas; visível no WebUI |
+| **Corte térmico** | Sobreaquecimento TRIAC → PWM off com alerta no WebUI |
+| **Falha de sensor em agendamento** | Fallback para PWM fixo se sensor falha durante aquecimento agendado |
+| **Prevenção de descarga de bateria** | Verificações multi-nível impedem drenagem da bateria via diverter |
+| **Detecção de validade de potência de bateria** | Após 30 leituras zero consecutivas (~30s), assume sem suporte de bateria |
+| **EMA assimétrica para bateria** | Resposta rápida a descarga (α=0.7), lenta a carga (α=0.2) |
+| **Análise de tendência** | Buffer circular de 6 amostras para ajuste preditivo de PWM |
+| **Watchdog** | Watchdog hardware com timeout de 10s |
+| **Escrita NVS atómica** | Falha de energia durante save preserva config válida anterior |
+| **Temperatura mínima de segurança** | Protecção Legionella configurável com histerese |

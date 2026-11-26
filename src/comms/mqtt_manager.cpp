@@ -8,6 +8,9 @@
 // Instância estática para callback
 MQTTManager* MQTTManager::instance_ = nullptr;
 
+// Config global do firmware (para a task MQTT publicar o estado vivo)
+extern SystemConfig g_config;
+
 MQTTManager::MQTTManager() : mqtt_client_(wifi_client_) {
     instance_ = this;
 }
@@ -30,10 +33,93 @@ void MQTTManager::init(const MQTTConfig& config, const char* device_name) {
 
     // Configurar servidor MQTT
     mqtt_client_.setServer(config_.broker, config_.port);
-    mqtt_client_.setBufferSize(1024);  // Discovery messages can exceed 768 bytes
+    mqtt_client_.setBufferSize(2048);  // Prevê colisão RX/TX (state JSON ~700 bytes + topic)
+    // Timeouts curtos: cada operação bloqueante (TCP connect, CONNACK, leitura de
+    // pacotes, escrita) fica limitada a ~3s. Sem isto, uma ligação "morta" ou um
+    // broker inacessível bloqueia a task durante 15-30s (default do PubSubClient),
+    // o que antes parava o loop principal (sensores, controlo de carga, HTTP) e
+    // podia disparar o watchdog de 60s → reboot → LWT "offline" → entidades
+    // "indisponíveis" no Home Assistant.
+    mqtt_client_.setSocketTimeout(3);
+    mqtt_client_.setKeepAlive(15);
+    wifi_client_.setTimeout(3);  // Limita também DNS + TCP connect (WiFiClient)
     mqtt_client_.setCallback(mqttCallback);
 
+    // Marcar config já aplicada para a task não re-inicializar desnecessariamente
+    task_config_hash_ = configHash();
+
     LOGI(TAG, "Initialized. Broker: %s:%d, Device: %s", config_.broker, config_.port, device_id_);
+}
+
+uint32_t MQTTManager::configHash() {
+    uint32_t h = 0;
+    for (const char* p = g_config.mqtt.broker; *p; p++) h = h * 31 + *p;
+    h = h * 31 + g_config.mqtt.port;
+    for (const char* p = g_config.mqtt.username; *p; p++) h = h * 31 + *p;
+    for (const char* p = g_config.mqtt.password; *p; p++) h = h * 31 + *p;
+    h = h * 31 + (g_config.mqtt.enabled ? 1 : 0);
+    for (const char* p = g_config.device_name; *p; p++) h = h * 31 + *p;
+    return h;
+}
+
+// ============================================================================
+// TASK MQTT DEDICADA (core 0)
+// Todo o acesso ao mqtt_client_ acontece AQUI (task única) — sem races com o
+// loop principal. O loop principal só lê isConnected() (1 byte) e inicia a task.
+// A task também deteta mudanças de config (broker/credenciais/enable) via hash
+// e re-inicializa em segurança, sem nunca bloquear sensores/controlo/HTTP.
+// ============================================================================
+void MQTTManager::mqttTaskFn(void* param) {
+    MQTTManager* self = static_cast<MQTTManager*>(param);
+    while (true) {
+        // Sincronizar enable flag (activar/desactivar via web em runtime)
+        if (g_config.mqtt.enabled != self->config_.enabled) {
+            self->config_.enabled = g_config.mqtt.enabled;
+            if (!self->config_.enabled && self->mqtt_client_.connected()) {
+                self->mqtt_client_.disconnect();
+                self->discovery_published_ = false;
+                LOGI(TAG, "MQTT disabled via config. Disconnected.");
+            }
+        }
+
+        if (self->config_.enabled) {
+            // Detetar mudança de broker/porta/credenciais → re-init seguro
+            // (apenas esta task mexe no mqtt_client_, por isso é seguro aqui)
+            uint32_t h = self->configHash();
+            if (h != self->task_config_hash_) {
+                self->task_config_hash_ = h;
+                self->mqtt_client_.disconnect();  // largar broker antigo
+                self->discovery_published_ = false;
+                self->init(g_config.mqtt, g_config.device_name);
+                LOGI(TAG, "MQTT config changed. Re-initialized.");
+            }
+
+            self->update();
+
+            if (self->mqtt_client_.connected()) {
+                // Publicar estado vivo (throttle interno de 2s em publishState)
+                self->publishState(g_system_state, g_config);
+            }
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+}
+
+void MQTTManager::startTask() {
+    if (task_handle_ != nullptr) return;
+    LOGI(TAG, "Starting dedicated MQTT task (core 0)");
+    BaseType_t rc = xTaskCreatePinnedToCore(mqttTaskFn, "mqtt", 8192, this, 2, &task_handle_, 0);
+    if (rc != pdPASS) {
+        task_handle_ = nullptr;
+        LOGE(TAG, "Failed to create MQTT task (rc=%d)", rc);
+    }
+}
+
+void MQTTManager::stopTask() {
+    if (task_handle_ == nullptr) return;
+    vTaskDelete(task_handle_);
+    task_handle_ = nullptr;
 }
 
 // Função estática para reconectar
@@ -87,6 +173,7 @@ void MQTTManager::reconnect() {
         subscribe(cmd_topic);
         
         discovery_published_ = false;
+        pending_state_publish_ = true;  // Publicar estado imediatamente após ligar
     } else {
         LOGE(TAG, "Failed to connect to MQTT broker, rc=%d", mqtt_client_.state());
     }
@@ -111,6 +198,10 @@ void MQTTManager::mqttCallback(char* topic, byte* payload, unsigned int length) 
         if (lastSlash > 0) {
             String command = topicStr.substring(lastSlash + 1, setPos);
             instance_->command_callback_(command.c_str(), message);
+            // Atrasar publish de estado ~100ms para o TCP terminar o pacote RX.
+            // Publicar imediatamente causava colisão RX/TX → disconnect → LWT offline.
+            instance_->pending_state_publish_ = true;
+            instance_->pending_publish_after_ms_ = millis() + 100;
         }
     }
 }
@@ -308,8 +399,12 @@ void MQTTManager::publishHomeAssistantDiscovery() {
 void MQTTManager::publishState(const SystemState& state, const SystemConfig& config) {
     if (!mqtt_client_.connected()) return;
     
-    // Limitar frequência de publicação (5s para reduzir fragmentação heap)
-    if ((millis() - last_state_publish_ms_) < 5000) return;
+    // Limitar frequência de publicação (2s) para reduzir fragmentação heap.
+    // Bypass do throttle se acabámos de receber um comando ou de ligar —
+    // para o Home Assistant refletir o estado real o mais rápido possível.
+    if (!pending_state_publish_ && (millis() - last_state_publish_ms_) < 2000) return;
+    if (pending_state_publish_ && millis() < pending_publish_after_ms_) return;
+    pending_state_publish_ = false;
     last_state_publish_ms_ = millis();
     
     // Calcular valores derivados

@@ -156,6 +156,7 @@ struct SensorConfig {
     char extra2_name[25] = "Extra 2";
     char extra3_id[17] = "";     // Sensor Extra 3 (desbloqueado com ativação LITE)
     char extra3_name[25] = "Extra 3";
+    uint8_t one_wire_pin = 2;    // OneWire pin for DS18B20 sensors (2, 18, 19, 23)
     float triac_max_temp = 65.0f; // Max temp before safety cutoff
 };
 
@@ -284,6 +285,12 @@ struct SystemConfig {
     // Requer inversor híbrido com suporte a battery_power (Solax, FreeDS, MQTT)
     bool battery_priority_mode = false;
     float battery_discharge_threshold_w = 50.0f;  // Potência mínima de descarga para cortar PWM
+
+    // Load Meter — Shelly Plug/1PM em série com a carga para leitura real
+    bool load_meter_enabled = false;
+    char load_meter_ip[16]       = "";
+    char load_meter_username[32] = "";
+    char load_meter_password[64] = "";
 };
 
 #endif // CONFIG_H

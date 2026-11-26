@@ -34,7 +34,7 @@ public:
     }
 
     void loop() override {
-        uint32_t interval = (consecutive_failures_ >= 3) ? 15000 : 3000;
+        uint32_t interval = (consecutive_failures_ >= 3) ? 60000 : 20000;
         if (millis() - last_poll_ > interval) {
             poll();
             last_poll_ = millis();
@@ -174,19 +174,23 @@ private:
                     } else {
                         Serial.println("[Shelly3EM] JSON format mismatch (no emeters array)");
                         has_error_ = true;
+                        if (consecutive_failures_ < 255) consecutive_failures_++;
                     }
                 } else {
                     Serial.printf("[Shelly3EM] JSON Error: %s\n", error.c_str());
                     has_error_ = true;
+                    if (consecutive_failures_ < 255) consecutive_failures_++;
                 }
             } else {
                 Serial.printf("[Shelly3EM] HTTP Error: %d\n", httpCode);
                 has_error_ = true;
+                if (consecutive_failures_ < 255) consecutive_failures_++;
             }
             http.end();
         } else {
             Serial.println("[Shelly3EM] Connection failed");
             has_error_ = true;
+            if (consecutive_failures_ < 255) consecutive_failures_++;
         }
     }
     

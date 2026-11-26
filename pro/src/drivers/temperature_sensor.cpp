@@ -5,10 +5,29 @@ static const char* TAG = "TEMP";
 
 TemperatureSensor::TemperatureSensor() 
     : one_wire_(PIN_ONEWIRE), sensors_(&one_wire_) {
+    one_wire_pin_ = PIN_ONEWIRE;
+}
+
+void TemperatureSensor::setOneWirePin(uint8_t pin) {
+    one_wire_pin_ = pin;
+    pinMode(pin, INPUT_PULLUP);  // enable internal pull-up for OneWire bus
+    one_wire_.begin(pin);
+    sensors_.begin();
+    sensors_.setWaitForConversion(false);
+    device_count_ = sensors_.getDeviceCount();
+    for (uint8_t i = 0; i < device_count_ && i < MAX_SENSORS; ++i) {
+        sensors_.getAddress(device_addresses_[i], i);
+        sensors_.setResolution(device_addresses_[i], 12);
+        sensor_errors_[i] = false;
+        error_count_[i] = 0;
+    }
 }
 
 void TemperatureSensor::init() {
+    pinMode(one_wire_pin_, INPUT_PULLUP);  // enable internal pull-up for OneWire bus
+    one_wire_.begin(one_wire_pin_);
     sensors_.begin();
+    sensors_.setWaitForConversion(false); // Async mode: requestTemperatures() returns immediately
     device_count_ = sensors_.getDeviceCount();
     
     LOGI(TAG, "OneWire scan: Found %d temperature sensor(s)", device_count_);

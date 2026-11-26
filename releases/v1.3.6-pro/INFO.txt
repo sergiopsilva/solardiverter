@@ -1,0 +1,40 @@
+========================================
+SolarDiverter PRO v1.3.6
+========================================
+
+Release Date: 2026-09-02
+Build: 1.3.6-pro-build46
+
+FIRMWARE INFO
+-------------
+Version: 1.3.6
+Size: 1 410 592 bytes (~1.35 MB)
+Flash Usage: ~89.3% of 1.50 MB (OTA: 2x 1.5 MB app partitions)
+Platform: ESP32 (Espressif32)
+Framework: Arduino
+
+SPIFFS INFO
+-----------
+Size: 917 504 bytes (896 KB)
+Partition: spiffs (Web UI files only, no config.json)
+
+FIRST BOOT BEHAVIOR
+-------------------
+After fresh install (erase_flash + write_flash):
+- Device creates WiFi AP: "SolarDiverter-Setup"
+- Password: none (open network) or "12345678" (check WiFiManager)
+- Access: http://192.168.4.1
+- Configure WiFi in Setup tab
+- Device reboots and connects to your network
+
+CHANGES FROM v1.3.5
+-------------------
+- NEW: Zendure SolarFlow (2400 AC+, 2400 AC, 2400 Pro, 1600 AC+, 800) AC
+  battery via local HTTP API (no cloud) — GET /properties/report on port 80.
+  SOC read from electricLevel (fallback packData[0].socLevel); power computed
+  as packInputPower - outputPackPower (+ = charge, - = discharge).
+- UI: new "Zendure SolarFlow" option in the AC battery dropdown; Modbus
+  fields (slave ID, registers) are automatically hidden for HTTP batteries;
+  port defaults to 80.
+- Requirement: keep HEMS disabled in the Zendure app (otherwise the
+  smart-matching loop overrides manual setpoints).

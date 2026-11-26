@@ -25,6 +25,8 @@
 #include "comms/inverter.h"
 #include "comms/duck_dns.h"
 #include "models/energy_source.h"
+#include <HTTPClient.h>
+#include <ArduinoJson.h>
 
 // Tasks
 #include "tasks/load_control.h"
@@ -68,6 +70,11 @@ public:
     String getSensorsJson();
 
     /**
+     * Rescan OneWire bus and return updated JSON array of found sensors
+     */
+    String rescanSensors();
+
+    /**
      * Muda de modo de operação
      */
     void setMode(OperationMode mode);
@@ -96,6 +103,14 @@ private:
     EnergySource* energy_source_ = nullptr;
     EnergySource* energy_source_pv_[2] = { nullptr, nullptr }; // PRO: secondary PV readers
     EnergySource* energy_source_battery_ = nullptr;             // PRO: AC-coupled battery source
+
+    // Load meter: medidor externo em série com o diverter
+    struct LoadMeterState {
+        float power_w     = 0.0f;
+        bool  valid       = false;
+        uint8_t failures  = 0;
+        uint32_t last_ok_ms = 0;
+    } load_meter_state_;
     
     // Tarefas
     LoadControl load_ctrl_;
@@ -104,6 +119,7 @@ private:
 public:
     MQTTManager& getMQTTManager() { return mqtt_mgr_; }
     PWMDriver& getPWMDriver() { return pwm_driver_; }
+    TemperatureSensor& getTempSensor() { return temp_sensor_; }
     void reinitSource() { setupSource(); }
 
 private:
@@ -126,6 +142,7 @@ private:
     void setupSource();
     void updateSensors();
     void updatePower();
+    void updateLoadMeter();  // Poll load meter externo
     void updateDisplay();
     void updateMQTT();
     void updateDuckDNS();

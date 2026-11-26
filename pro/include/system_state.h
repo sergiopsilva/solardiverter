@@ -41,10 +41,13 @@ struct SensorData {
 struct PowerData {
     float solar_production_w = 0.0f;      // Potência solar (W)
     float grid_power_w = 0.0f;            // Potência da rede (>0 importa, <0 exporta)
+    float source_grid_w = 0.0f;           // Leitura própria da fonte principal (pinça/canal 1 = rede)
+    float source_pv_w = 0.0f;             // Leitura própria da fonte principal (pinça/canal 2 = PV)
     float battery_soc = 0.0f;             // SOC Bateria (%)
     float battery_power_w = 0.0f;         // Potência da bateria (+ carrega, - descarrega)
     float excess_power_w = 0.0f;          // Excedente calculado
     float load_power_w = 0.0f;            // Potência da carga (diverter, estimativa via PWM)
+    bool  load_power_from_meter = false;  // true quando load_power_w vem do medidor externo real
     float house_power_w = 0.0f;           // Consumo total casa (direto do source, e.g. Victron reg 817)
     
     // Potências por fase (para sistemas trifásicos)

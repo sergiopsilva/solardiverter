@@ -1,8 +1,13 @@
 #include "core/../logger.h"
 #include <cstdarg>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 
 // Definição da instância global do buffer de logs
 LogBuffer g_log_buffer;
+
+// Mutex para serializar logs entre tasks (loop principal core 1 + task MQTT core 0)
+static SemaphoreHandle_t g_log_mutex = nullptr;
 
 /**
  * @brief Função central que formata, imprime e armazena uma mensagem de log.
@@ -34,9 +39,21 @@ void log_printf(const char* level, const char* tag, const char* format, ...) {
                  millis(), level, tag, msg_buf);
     }
 
+    // Serializar saída entre tasks (evita linhas entrelaçadas e slots perdidos)
+    if (g_log_mutex == nullptr) {
+        g_log_mutex = xSemaphoreCreateMutex();
+    }
+    if (g_log_mutex != nullptr) {
+        xSemaphoreTake(g_log_mutex, portMAX_DELAY);
+    }
+
     // Imprimir na porta serial
     Serial.println(line_buf);
 
     // Adicionar ao buffer de memória
     g_log_buffer.add(line_buf);
+
+    if (g_log_mutex != nullptr) {
+        xSemaphoreGive(g_log_mutex);
+    }
 }

@@ -1,4 +1,7 @@
 #include "comms/wifi_manager.h"
+
+// v2.0: password WPA2 do AP de setup (universal documentada — ver SECURITY.md)
+#define SETUP_AP_PASSWORD "solardiverter"
 #include "logger.h"
 #include "system_state.h"
 
@@ -28,7 +31,9 @@ void WiFiManager::startAP(const char* ssid) {
     IPAddress subnet(255, 255, 255, 0);
     WiFi.softAPConfig(apIP, apIP, subnet);
     
-    WiFi.softAP(ssid, "");  // Sem password
+    // v2.0: AP de setup protegido com WPA2 (password por omissão, documentada no
+    // manual e SECURITY.md; pode ser personalizada futuramente via config)
+    WiFi.softAP(ssid, SETUP_AP_PASSWORD);
     
     // Pequeno delay para garantir que o AP está pronto
     delay(100);
@@ -38,6 +43,13 @@ void WiFiManager::startAP(const char* ssid) {
     ap_active_ = true;
     
     LOGI(TAG, "AP started: %s (IP: %s)", ssid, WiFi.softAPIP().toString().c_str());
+    LOGI(TAG, "AP password: %s", SETUP_AP_PASSWORD);
+
+    // Pré-iniciar scan WiFi em background: o 1º scan após ligar o AP costuma
+    // falhar no ESP32 (rádio a estabilizar). Com o retry automático em
+    // getScanResults() a lista fica pronta quando a página de setup pedir /scan
+    // — evita o dropdown de redes vazio no primeiro acesso.
+    startAsyncScan();
 }
 
 bool WiFiManager::connect(const char* ssid, const char* password, uint32_t timeout_ms) {
@@ -244,11 +256,28 @@ String WiFiManager::getScanResults() {
     
     scan_in_progress_ = false;
     
-    if (n < 0) {
-        LOGE(TAG, "Async WiFi scan failed with error: %d", n);
+    if (n < 0 || n == 0) {
+        // O 1º scan após o arranque do AP falha ou vem vazio com frequência
+        // (rádio ainda a estabilizar). Retentar até 3x — o JS faz polling a
+        // cada 1.5s, servindo de atraso natural entre tentativas.
         WiFi.scanDelete();
-        return "{\"status\":\"error\"}";
+        if (scan_retry_count_ < 3) {
+            scan_retry_count_++;
+            LOGW(TAG, "Scan %s (n=%d). Retry %d/3...",
+                 n < 0 ? "failed" : "empty", n, scan_retry_count_);
+            startAsyncScan();
+            return "{\"status\":\"scanning\"}";
+        }
+        scan_retry_count_ = 0;
+        if (n < 0) {
+            LOGE(TAG, "Async WiFi scan failed after 3 retries: %d", n);
+            return "{\"status\":\"error\"}";
+        }
+        LOGW(TAG, "Scan returned 0 networks after 3 retries");
+        return "{\"status\":\"done\",\"networks\":[]}";
     }
+    
+    scan_retry_count_ = 0;
     
     LOGI(TAG, "Async scan complete. Found %d networks", n);
     String json = "{\"status\":\"done\",\"networks\":[";

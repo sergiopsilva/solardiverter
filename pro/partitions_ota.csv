@@ -1,13 +1,12 @@
 # ESP32 Partition Table - SolarDiverter PRO with OTA Support
 # Name,   Type, SubType, Offset,  Size,     Flags
-# NVS partition - stores WiFi credentials, configuration
-nvs,      data, nvs,     0x9000,  0x6000,
-# PHY init data
-phy_init, data, phy,     0xf000,  0x1000,
-# Factory app partition (primary firmware, OTA slot 0)
-factory,  app,  factory, 0x10000, 0x180000,
-# OTA app partition (OTA slot 1 for updates)
-ota_0,    app,  ota_0,   0x190000,0x180000,
+# NVS partition - stores WiFi credentials, configuration (20KB = 5 sectors)
+nvs,      data, nvs,     0x9000,  0x5000,
+# OTA data partition - REQUIRED for esp_ota_set_boot_partition() (must be 8KB)
+otadata,  data, ota,     0xe000,  0x2000,
+# OTA app partitions (bootloader alternates between ota_0 and ota_1)
+ota_0,    app,  ota_0,   0x10000, 0x180000,
+ota_1,    app,  ota_1,   0x190000,0x180000,
 # SPIFFS filesystem - web UI, configuration backups
 spiffs,   data, spiffs,  0x310000,0xE0000
 

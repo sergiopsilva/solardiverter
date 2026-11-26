@@ -3,19 +3,11 @@
  * @file shelly_pro_http_source.h
  * @brief Shelly Pro 3EM / Pro EM 50 (Gen2/Gen3 API) energy source
  * 
- * Uses Gen2/Gen3 RPC API: GET /rpc/EM.GetStatus?id=0
- * Response: {"total_act_power": 2484.782, "a_act_power": 951.2, "b_act_power": -951.1, ...}
- * Negative total_act_power = exporting to grid
- * 
- * Features (same as Shelly 3EM Gen1):
- *   - Individual phase reading (L1, L2, L3)
- *   - Calculation modes: TOTAL (sum), PHASE_X (individual), AVERAGE (mean)
- *   - Phase protection for diverter (power limit per phase)
- * 
- * Use cases:
- *   - Portugal: TOTAL (balance between phases = what the meter sees)
- *   - Single-phase with 3EM: PHASE_X (only one clamp counts)
- *   - Conservative: AVERAGE or specific phase
+ * Uses Gen2/Gen3 RPC API: GET /rpc/Shelly.GetStatus
+ * Supports two hardware variants automatically:
+ *   Format A (EM component):  em:0  → a_act_power / b_act_power / c_act_power
+ *   Format B (EM1 components): em1:0 / em1:1 / em1:2 → act_power
+ * Negative power = exporting to grid
  */
 
 #include "models/energy_source.h"
@@ -34,7 +26,7 @@ public:
           diverter_phase_max_w_(diverter_phase_max_w),
           phase_protection_enabled_(phase_protection_enabled),
           pv_mode_(pv_mode), lastPoll_(0) {
-        endpoint_ = "http://" + ip_ + "/rpc/EM.GetStatus?id=0";
+        endpoint_ = "http://" + ip_ + "/rpc/Shelly.GetStatus";
     }
 
     void begin() override {
@@ -46,7 +38,7 @@ public:
     }
 
     void loop() override {
-        uint32_t interval = (consecutive_failures_ >= 3) ? 15000 : 1000;
+        uint32_t interval = (consecutive_failures_ >= 3) ? 60000 : 20000;
         if (millis() - lastPoll_ < interval) return; // Rate limit
         lastPoll_ = millis();
 
@@ -81,37 +73,54 @@ public:
             return;
         }
 
-        // Gen2/Gen3 API returns individual phase powers
-        // a_act_power, b_act_power, c_act_power in Watts
-        // Negative = export, Positive = import
-        if (doc["a_act_power"].is<float>() && doc["b_act_power"].is<float>() && doc["c_act_power"].is<float>()) {
-            phase1_power_ = doc["a_act_power"].as<float>();
-            phase2_power_ = doc["b_act_power"].as<float>();
-            phase3_power_ = doc["c_act_power"].as<float>();
-            
-            // Calculate power according to configured mode
+        // --- Format A: EM component (classic Shelly Pro 3EM) ---
+        // /rpc/Shelly.GetStatus → "em:0": {"a_act_power":X, "b_act_power":Y, "c_act_power":Z}
+        JsonVariant va = doc["em:0"]["a_act_power"];
+        JsonVariant vb = doc["em:0"]["b_act_power"];
+        JsonVariant vc = doc["em:0"]["c_act_power"];
+
+        if (!va.isNull() && !vb.isNull() && !vc.isNull()) {
+            phase1_power_ = va.as<float>();
+            phase2_power_ = vb.as<float>();
+            phase3_power_ = vc.as<float>();
             calculatePowerByMode();
-            
             last_update_ms_ = millis();
-            online_ = true;
-            has_error_ = false;
-            consecutive_failures_ = 0;
-            
-            Serial.printf("[ShellyPro3EM] L1:%.1fW L2:%.1fW L3:%.1fW → Calc:%.1fW (Margin:%.1fW)\n", 
-                          phase1_power_, phase2_power_, phase3_power_,
-                          calculated_power_, getDiverterPhaseMargin());
-        } else {
-            Serial.println("[ShellyPro3EM] JSON format mismatch (missing phase data)");
-            online_ = false;
-            has_error_ = true;
-            consecutive_failures_++;
+            online_ = true; has_error_ = false; consecutive_failures_ = 0;
+            Serial.printf("[ShellyPro3EM/EM] L1:%.1fW L2:%.1fW L3:%.1fW → Calc:%.1fW\n",
+                          phase1_power_, phase2_power_, phase3_power_, calculated_power_);
+            return;
         }
+
+        // --- Format B: EM1 components (Shelly Pro 3EM EM1 variant) ---
+        // /rpc/Shelly.GetStatus → "em1:0":{"act_power":X}, "em1:1":{...}, "em1:2":{...}
+        JsonVariant v0 = doc["em1:0"]["act_power"];
+        JsonVariant v1 = doc["em1:1"]["act_power"];
+        JsonVariant v2 = doc["em1:2"]["act_power"];
+
+        if (!v0.isNull()) {
+            phase1_power_ = v0.as<float>();
+            phase2_power_ = v1.isNull() ? 0.0f : v1.as<float>();
+            phase3_power_ = v2.isNull() ? 0.0f : v2.as<float>();
+            calculatePowerByMode();
+            last_update_ms_ = millis();
+            online_ = true; has_error_ = false; consecutive_failures_ = 0;
+            Serial.printf("[ShellyPro3EM/EM1] L1:%.1fW L2:%.1fW L3:%.1fW → Calc:%.1fW\n",
+                          phase1_power_, phase2_power_, phase3_power_, calculated_power_);
+            return;
+        }
+
+        // Neither format matched
+        Serial.println("[ShellyPro3EM] JSON format unknown (no em:0 nor em1:0 found)");
+        online_ = false;
+        has_error_ = true;
+        consecutive_failures_++;
     }
 
     // EnergySource interface
     // In PV mode: sum of phases counts as solar production (micro-inverters, 3-phase inverter without Modbus)
     float getPvPower() const override {
-        if (pv_mode_) return (calculated_power_ > 0) ? calculated_power_ : 0;
+        // usa fabsf: produção PV é exportação → potência pode ser negativa conforme orientação do CT
+        if (pv_mode_) return fabsf(calculated_power_);
         return 0;
     }
     

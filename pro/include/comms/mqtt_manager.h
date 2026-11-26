@@ -70,6 +70,22 @@ public:
      */
     const char* getDeviceId() const { return device_id_; }
 
+    /**
+     * Inicia a task MQTT dedicada (core 0, não-bloqueante para o loop principal).
+     * Idempotente — se a task já estiver a correr não faz nada.
+     */
+    void startTask();
+
+    /**
+     * Para a task MQTT dedicada
+     */
+    void stopTask();
+
+    /**
+     * Verifica se a task MQTT está a correr
+     */
+    bool taskRunning() { return task_handle_ != nullptr; }
+
 private:
     PubSubClient mqtt_client_;
     WiFiClient wifi_client_;
@@ -77,6 +93,9 @@ private:
     uint32_t last_reconnect_ms_ = 0;
     uint32_t last_state_publish_ms_ = 0;
     bool discovery_published_ = false;
+
+    TaskHandle_t task_handle_ = nullptr;
+    uint32_t task_config_hash_ = 0;   // Hash da config MQTT aplicada na task
     
     char device_id_[16];      // ID único baseado no MAC
     char device_name_[32];    // Nome amigável
@@ -100,6 +119,8 @@ private:
     void publishDeviceInfo(String& json);
     
     static void mqttCallback(char* topic, byte* payload, unsigned int length);
+    static void mqttTaskFn(void* param);
+    uint32_t configHash();
     void reconnect();
     static void staticReconnect();
     static MQTTManager* instance_;

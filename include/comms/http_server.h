@@ -62,6 +62,11 @@ private:
     
     // OTA upload auth tracking
     bool ota_auth_failed_ = false;
+
+    // Backup de /config.json durante update SPIFFS — a partição inteira é
+    // substituída (apagava a config estendida: PV secundário, Boost, etc.)
+    String spiffs_config_backup_;
+    void restoreSpiffsConfigBackup();
     
     // Auth check - returns true if request is authorized
     bool checkAuth();

@@ -1,0 +1,76 @@
+========================================
+SolarDiverter PRO v2.0.0
+========================================
+
+Release Date: 2026-10-13
+Build: 2.0.0-pro-build7
+
+WHAT'S NEW IN BUILD 7 (vs build 6)
+----------------------------------
+- DEYE / SUNSYNK e SOFAR (LSW-3) via logger SOLARMAN — protocolo V5:
+  O logger Solarman (porta 8899) NAO fala Modbus TCP puro — usa o
+  protocolo proprietario V5 (frames A5...15 com SN do logger, sequencia,
+  checksum e Modbus RTU+CRC16 encapsulados). Antes o SolarDiverter
+  "ligava" mas nunca recebia leituras; a app Solarman funcionava porque
+  implementa o V5.
+  Fix: ModbusTcpGenericSource (PRO) ganhou o transporte V5:
+    * novos campos na config: use_solarman_v5 + logger_sn
+    * UI: seccao "Logger Solarman (protocolo V5)" (aparece nos perfis
+      Deye/Sunsynk e Sofar HYD/KTLX)
+    * Modbus ID = 1 (endereco do inversor no barramento RS-485 do
+      logger); o SN e o do LOGGER (app Solarman / web do logger)
+    * valida checksum/sequencia/SN; tolera keep-alives e CRC duplicado
+  Mapa de registos confirmado para o SUN-6K-SG05LP1-EU-AM2-P (protocolo
+  0x0201, doc oficial Deye V1.19 + VMrenato/homeassistant-deye-tcan485-
+  esphome): grid 169, PV1 186, SOC 184, bateria 190, carga 178 —
+  identico ao preset existente; so o transporte falhava.
+  NOTA: o logger Solarman aceita 1 cliente de cada vez; a app Solarman
+  aberta no telemovel pode ocupar a ligacao temporariamente.
+
+NOTA IMPORTANTE — dispositivos com tabela de particoes SEM OTA
+-------------------------------------------------------------
+O 192.168.1.194 (1.3.3-pro build 38) tem uma tabela de particoes com um
+UNICO slot de app (tipo min_spiffs) — o OTA de firmware falha sempre com
+500 "Update failed" (confirmado com imagens de 1.4MB e 1.2MB), embora o
+OTA de SPIFFS funcione. Nesses dispositivos o firmware SO pode ser
+atualizado por USB (flash.bat grava a tabela partitions.bin correta com
+2x 1.5MB + SPIFFS 896KB).
+
+SECURITY (mantido do build 6)
+-----------------------------
+- CSRF: POSTs exigem header X-SolarDiverter: 1 (EXCECAO: /update e
+  /update-spiffs, para bootstrap remoto de UIs antigas)
+- Rate limiting: 25 req/s, bloqueio 5s
+- OTA: com auth ativa, credenciais Basic obrigatorias + MD5 (X-MD5);
+  com auth desativada, upload permitido (pre-v2.0)
+- Auth: password min. 8 chars, obrigatoria para ativar
+- Sanitizacao de input (XSS); segredos mascarados nos logs
+- AP de setup WPA2 (password: solardiverter)
+- Ver SECURITY.md para o modelo completo
+
+FIRMWARE INFO
+-------------
+Version: 2.0.0 (build 7)
+Flash Usage: ~90.0% of 1.50 MB (OTA: 2x 1.5 MB app partitions)
+Platform: ESP32 (Espressif32)
+Framework: Arduino
+
+SPIFFS INFO
+-----------
+Size: 917504 bytes (896 KB)
+Partition: spiffs (Web UI files only, no config.json)
+Inclui a seccao Solarman V5 e os perfis Deye/Sofar corrigidos.
+
+FIRST BOOT BEHAVIOR
+-------------------
+After fresh install (erase_flash + write_flash):
+- Device creates WiFi AP: "SolarDiverter-Setup"
+- Password: solardiverter
+- Access: http://192.168.4.1
+- Configure WiFi in Setup tab
+- Device reboots and connects to your network
+- IMPORTANT: enable Web Authentication (System tab) required for OTA
+
+CHANGES FROM v1.3.6
+--------------------
+See CHANGELOG.md (v2.0.0-pro sections — build 1 a 7)

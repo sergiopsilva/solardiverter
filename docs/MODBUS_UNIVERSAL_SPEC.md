@@ -66,7 +66,9 @@ struct EnergySourceConfig {
     "timeout_ms": 1000,
     "retries": 3,
     "tipo_registo_default": "holding",
-    "poll_interval_ms": 2000
+    "poll_interval_ms": 2000,
+    "use_solarman_v5": false,
+    "logger_sn": 0
   },
   "registos": [
     {
@@ -114,6 +116,16 @@ struct EnergySourceConfig {
 ```
 
 ### 2.2 Valores Permitidos
+
+#### Transporte Solarman V5 (Deye/Sunsynk, Sofar LSW-3)
+
+Loggers Solarman na porta **8899** NÃO aceitam Modbus TCP puro — usam o protocolo proprietário **V5** (frames `A5 … 15` com SN do logger, sequência, checksum e Modbus RTU+CRC encapsulados). Na config da fonte (firmware 2.0.0-pro build 7+):
+
+- `use_solarman_v5: true` — ativa o encapsulamento V5 (`ModbusTcpGenericSource`).
+- `logger_sn` — Nº de série do **LOGGER** (não do inversor), visível na app Solarman ou na página web do logger.
+- `modbus_id` = **1** (endereço do inversor no barramento RS-485 do logger).
+
+Perfis com `"transport": "solarman_v5"` em `inverter_profiles.json` mostram automaticamente a secção Solarman na UI.
 
 #### tipo_registo
 - `"holding"` - Holding Registers (função 0x03)
@@ -351,6 +363,8 @@ Este exemplo é compatível com a maioria dos inversores híbridos (Growatt, Dey
 | Load Power | 9 (input) | uint32 | 0.1 | load_power |
 
 ### 4.2 Deye/Sunsynk (Híbrido)
+
+> **Transporte**: ligação ao **logger Solarman** (porta 8899, protocolo **V5** — `use_solarman_v5: true`, `logger_sn` = SN do logger, `modbus_id` = 1). Mapa validado no SUN-6K-SG05LP1-EU-AM2-P (protocolo 0x0201) contra o doc oficial Deye V1.19 e `VMrenato/homeassistant-deye-tcan485-esphome`.
 
 | Registo | Endereço | Tipo | Escala | Papel |
 |---------|----------|------|--------|-------|

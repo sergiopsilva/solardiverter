@@ -79,6 +79,7 @@ private:
     bool ap_active_ = false;
     bool connecting_ = false;
     bool scan_in_progress_ = false;
+    uint8_t scan_retry_count_ = 0;  // Retries do scan — 1º scan pós-arranque do AP falha com frequência
     String cached_scan_results_ = "[]";
 };
 

@@ -1,14 +1,16 @@
-# SolarDiverter PRO v1.3.2 - Correção SMA WebConnect
+# SolarDiverter PRO v1.3.3 - Shelly Pro 3EM EM1 + Melhorias
 
-## Novidades desta Versão
+## Novidades desta Versão (build 37)
 
-### Correção Crítica - Driver SMA WebConnect HTTP
-Esta versão corrige problemas graves no driver SMA que afectavam inversores com firmware moderno (Sunny Boy 2.5/3.6 e Tripower):
+### Correções Principais
 
-- **Endpoint moderno**: Usa `/dyn/getAllOnlValues.json` (firmware recente)
-- **Fallback inteligente**: Suporta firmware antigo sem quebrar compatibilidade
-- **Inversor a dormir**: Null power à noite já não marca como "offline"
-- **POST simplificado**: Body `{"destDev":[]}` compatível com todos os endpoints
+- **Shelly Pro 3EM — variante EM1 suportada**: dispositivos com firmware EM1 expõem `em1:0/em1:1/em1:2` (cada um com `act_power`) em vez de `em:0.a/b/c_act_power`. O driver usa agora `/rpc/Shelly.GetStatus` e auto-detecta ambos os formatos.
+- **Shelly Pro 3EM / Shelly 3EM — `.is<float>()` falso negativo**: corrigido com `!isNull()` + `JsonVariant::as<float>()` — evita `has_error_=true` espúrio quando uma fase está a 0W.
+- **Polling Shelly**: 1000 ms → 20 000 ms; backoff 60 s após 3 falhas — WebUI carrega instantaneamente.
+- **Canal 1 não arrancava após reboot**; botão OFF por vezes ignorado — ambos corrigidos.
+- **WebUI polling**: 500 ms → 2000 ms — sem timeouts, sem erros no console.
+- **Algoritmo proporcional universal**: limiares adaptativos baseados em `rated_load_w`, anti-overshoot garantido.
+- **AUTO arranca sem OFF→AUTO**; interface 5–6× mais rápida (GZIP 82%); dropdown de inversores corrigido após reboot.
 
 ### Conteúdo do Pacote
 
@@ -24,7 +26,7 @@ Esta versão corrige problemas graves no driver SMA que afectavam inversores com
 | `bootloader.bin` | 17 KB | Bootloader ESP32 | 0x1000 |
 | `partitions.bin` | 3 KB | Tabela de partições OTA | 0x8000 |
 | `boot_app0.bin` | 8 KB | Boot app selector | 0xe000 |
-| `firmware_pro.bin` | 1.18 MB | Firmware PRO v1.3.2 | 0x10000 |
+| `firmware_pro.bin` | 1.33 MB | Firmware PRO v1.3.3 (build 37) | 0x10000 |
 | `spiffs.bin` | 896 KB | Interface Web | 0x310000 |
 | `firstboot.flag` | - | Flag de primeira inicialização | - |
 | `checksums.txt` | - | SHA256 de todos os binários | - |
@@ -44,7 +46,7 @@ Esta versão corrige problemas graves no driver SMA que afectavam inversores com
 5. Aguarde 30-60 segundos
 6. Dispositivo reinicia automaticamente
 
-**Nota**: Não precisa atualizar o SPIFFS, a interface web não mudou.
+**Nota**: Recomenda-se actualizar também o SPIFFS (hints do Shelly Pro 3EM corrigidos).
 
 ### Via cURL
 
@@ -87,24 +89,18 @@ Processo: ~60 segundos
 3. Aceda `http://192.168.4.1`
 4. Configure WiFi no tab **Rede**
 
-## Verificação da Correção SMA
+## Verificação das Correções Shelly Pro 3EM
 
-Após atualizar:
+Após atualizar firmware + SPIFFS:
 
-1. Aceda à interface web
-2. Tab **Configuração** → **Fontes de Energia**
-3. Seleccione **"SMA WebConnect HTTP"**
-4. Configure:
-   - **IP**: endereço local do inversor (ex: 192.168.1.108)
-   - **Porta**: 80
-   - **Password**: password do user group "istl"
-   - **Device ID**: deixar vazio (usa primeiro dispositivo)
-
-5. **Guardar** e aguardar 10 segundos
-6. Tab **Dashboard** → verificar:
-   - **Status SMA**: Online (verde)
-   - **Potência PV**: valor correcto (ou 0W à noite)
-   - **Não deve mostrar "erro" à noite**
+1. Aceda à interface web → Tab **Medidores**
+2. Seleccione **"Shelly Pro 3EM (Gen2/Gen3)"**
+3. Configure o IP do Shelly (ex: `192.168.1.90`)
+4. **Guardar** e aguardar ~20 segundos (polling a 20s)
+5. Dashboard → verificar:
+   - **Status**: Online (verde)
+   - **Potência de Rede**: valor correcto por fase
+   - **Sem erros** mesmo com fases a 0W
 
 ## Troubleshooting
 
@@ -121,7 +117,7 @@ Verifica se o ESP32 está conectado e acessível:
 #### `check_firmware.bat COM4`
 Verifica informações da flash e mostra como consultar a versão do firmware em execução.
 
-**Quando usar**: Após flash, para confirmar que está na v1.3.2.
+**Quando usar**: Após flash, para confirmar que está na v1.3.3.
 
 #### `force_reset.bat COM4`
 Força um reset de hardware do ESP32 via RTS pin.
@@ -141,7 +137,7 @@ Alias para `flash.bat` - mesmo comportamento.
 ### Problemas Comuns
 
 #### Flash completa mas ESP32 mantém firmware antigo
-**Sintoma**: Flash termina sem erros, mas versão na Web UI continua antiga (não é v1.3.2).
+**Sintoma**: Flash termina sem erros, mas versão na Web UI continua antiga (não é v1.3.3).
 
 **Causa**: Problema raro de hardware ou driver USB.
 
@@ -201,10 +197,10 @@ force_reset.bat COM4
 O Modbus TCP do SMA continua **bloqueado externamente** (portas 502/503/1502/4502 fechadas).
 Para acesso remoto, **usar HTTP WebConnect**.
 
-### Estatísticas de Build
-- **Firmware**: 1,242,917 bytes (79.0% de 1.5 MB)
+### Estatísticas de Build (build 37 — 2026-06-01)
+- **Firmware**: 1,392,085 bytes (88.5% de 1.5 MB)
 - **SPIFFS**: 917,504 bytes (896 KB)
-- **RAM**: 80,548 bytes (24.6% de 327,680)
+- **RAM**: ~25.5% de 327,680
 
 ## Suporte
 

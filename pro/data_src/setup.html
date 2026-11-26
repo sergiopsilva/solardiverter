@@ -43,9 +43,14 @@
     </div>
 
     <script>
+        let scanRetries = 0;
+        const MAX_SCAN_RETRIES = 4;
+
         function doScan() {
+            scanRetries = 0;
             const select = document.getElementById('ssid-select');
             select.innerHTML = '<option value="">A procurar redes...</option>';
+            select.onclick = null;
             pollScan();
         }
 
@@ -68,9 +73,17 @@
                     // data.status === 'done', data.networks contém as redes
                     const networks = data.networks || [];
                     if (networks.length === 0) {
-                        select.innerHTML = '<option value="">Nenhuma rede encontrada</option>';
+                        // O 1º scan após ligar o AP pode vir vazio — retentar
+                        if (scanRetries < MAX_SCAN_RETRIES) {
+                            scanRetries++;
+                            setTimeout(pollScan, 1500);
+                            return;
+                        }
+                        select.innerHTML = '<option value="">Nenhuma rede encontrada — clique para tentar novamente</option>';
+                        select.onclick = () => { select.onclick = null; doScan(); };
                         return;
                     }
+                    scanRetries = 0;
                     select.innerHTML = '<option value="">Selecione uma rede...</option>';
                     networks.forEach(net => {
                         if (net.ssid === "") return;
@@ -85,6 +98,12 @@
                 })
                 .catch(err => {
                     console.error(err);
+                    // Retentar automaticamente antes de exigir clique manual
+                    if (scanRetries < MAX_SCAN_RETRIES) {
+                        scanRetries++;
+                        setTimeout(pollScan, 1500);
+                        return;
+                    }
                     select.innerHTML = '<option value="">Erro ao carregar redes. Clique para tentar novamente</option>';
                     select.onclick = () => { select.onclick = null; doScan(); };
                 });

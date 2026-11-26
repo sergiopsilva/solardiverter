@@ -8,6 +8,33 @@
 #include "core/system_core.h" // Added for getSensorsJson
 #include "version.h"
 #include "core/lite_activation.h"
+#include <esp_netif.h>
+#include "esp_netif_net_stack.h"
+#include "lwip/etharp.h"
+
+// ============================================================================
+// Helper de diagnóstico: identifica o cliente de uma tentativa de login
+// falhada pelo MAC (tabela ARP do lwIP). "?" se não for possível resolver.
+// ============================================================================
+static void getClientMac(IPAddress ip, char* out, size_t out_len) {
+    strlcpy(out, "?", out_len);
+    esp_netif_t* esp_if = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    if (!esp_if) esp_if = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+    if (!esp_if) return;
+    struct netif* netif = (struct netif*)esp_netif_get_netif_impl(esp_if);
+    if (!netif) return;
+
+    ip4_addr_t ip4;
+    if (ip4addr_aton(ip.toString().c_str(), &ip4) != 1) return;
+
+    struct eth_addr* eth = nullptr;
+    const ip4_addr_t* ip_ret = nullptr;
+    if (etharp_find_addr(netif, &ip4, &eth, &ip_ret) >= 0 && eth) {
+        snprintf(out, out_len, "%02X:%02X:%02X:%02X:%02X:%02X",
+                 eth->addr[0], eth->addr[1], eth->addr[2],
+                 eth->addr[3], eth->addr[4], eth->addr[5]);
+    }
+}
 
 // LITE feature gate — retorna 402 se não ativado
 #define LITE_GATE() do { \
@@ -94,7 +121,16 @@ bool HTTPServer::checkAuth() {
         }
         auth_failure_count_++;
         
-        LOGW("AUTH", "Failed login attempt %d/%d", auth_failure_count_, MAX_AUTH_FAILURES);
+        // Diagnóstico (build 5): IP + MAC (ARP) + User-Agent + URI do pedido
+        char mac_buf[20];
+        getClientMac(server_.client().remoteIP(), mac_buf, sizeof(mac_buf));
+        String ua = server_.header("User-Agent");
+        if (ua.length() > 90) ua = ua.substring(0, 90);
+
+        LOGW("AUTH", "Failed login attempt %d/%d from %s [MAC %s] UA=%s URI=%s",
+             auth_failure_count_, MAX_AUTH_FAILURES,
+             server_.client().remoteIP().toString().c_str(),
+             mac_buf, ua.c_str(), server_.uri().c_str());
         
         // Always delay on failure (slows down brute-force)
         delay(AUTH_FAIL_DELAY_MS);
@@ -154,6 +190,30 @@ bool HTTPServer::checkRateLimit() {
     }
     
     return true;
+}
+
+// Após um update SPIFFS a partição é uma imagem nova — remontar o filesystem
+// e repor o /config.json guardado antes do update. Evita perder a config
+// estendida (PV secundário, Boost, agendamentos, sensores...) que o NVS não guarda.
+void HTTPServer::restoreSpiffsConfigBackup() {
+    if (spiffs_config_backup_.length() == 0) return;
+
+    SPIFFS.end();
+    if (!SPIFFS.begin()) {
+        LOGE("OTA", "Failed to remount SPIFFS after update — config.json will be recreated from NVS");
+        spiffs_config_backup_ = "";
+        return;
+    }
+
+    File f = SPIFFS.open("/config.json", "w");
+    if (f) {
+        f.print(spiffs_config_backup_);
+        f.close();
+        LOGI("OTA", "Restored /config.json (%d bytes) after SPIFFS update", spiffs_config_backup_.length());
+    } else {
+        LOGE("OTA", "Failed to write /config.json after SPIFFS update");
+    }
+    spiffs_config_backup_ = "";
 }
 
 void HTTPServer::sanitizeString(char* str, size_t max_len) {
@@ -351,6 +411,9 @@ void HTTPServer::begin(WiFiManager* wifi_mgr) {
         } else if (Update.hasError()) {
             server_.send(500, "application/json", "{\"status\":\"error\",\"message\":\"SPIFFS Update failed\"}");
         } else {
+            // O update substitui TODA a partição SPIFFS — restaurar /config.json
+            // (config estendida: PV secundário, Boost, agendamentos...)
+            restoreSpiffsConfigBackup();
             server_.send(200, "application/json", "{\"status\":\"ok\",\"message\":\"SPIFFS Update successful\"}");
             delay(1000);
             ESP.restart();
@@ -369,6 +432,21 @@ void HTTPServer::begin(WiFiManager* wifi_mgr) {
                 return;
             }
             LOGI("OTA", "SPIFFS Update starting: %s", upload.filename.c_str());
+
+            // Guardar /config.json em RAM antes de a partição ser apagada
+            // (a config completa só vive no SPIFFS; o NVS guarda apenas os críticos)
+            spiffs_config_backup_ = "";
+            if (SPIFFS.exists("/config.json")) {
+                File f = SPIFFS.open("/config.json", "r");
+                if (f) {
+                    spiffs_config_backup_ = f.readString();
+                    f.close();
+                    LOGI("OTA", "Backed up /config.json (%d bytes) before SPIFFS update",
+                         spiffs_config_backup_.length());
+                } else {
+                    LOGE("OTA", "Could not open /config.json for backup");
+                }
+            }
             
             // Initialize SPIFFS update (U_SPIFFS for filesystem partition)
             if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_SPIFFS)) {
@@ -624,6 +702,7 @@ void HTTPServer::handleStatus() {
     doc["firmware_version"] = SOLARDIVERTER_VERSION;
     doc["build_date"] = SOLARDIVERTER_BUILD_DATE;
     doc["build_time"] = SOLARDIVERTER_BUILD_TIME;
+    doc["build_number"] = SOLARDIVERTER_BUILD_NUMBER;
     
     // Sensor health status
     doc["sensors_found"] = last_state_.sensors.sensors_found;
@@ -641,6 +720,10 @@ void HTTPServer::handleStatus() {
              (uint16_t)(efuse_mac >> 32), (uint32_t)efuse_mac);
     doc["chip_id"] = chip_id_str;
     doc["lite_enabled"] = g_system_state.lite_enabled;
+
+    // Load Meter
+    doc["load_meter_enabled"]    = g_config.load_meter_enabled;
+    doc["load_power_from_meter"] = last_state_.power.load_power_from_meter;
     
     String json;
     serializeJson(doc, json);
@@ -672,6 +755,7 @@ void HTTPServer::handleConfig() {
         s["temp_max"] = g_config.schedules[i].temp_max;
         s["days"] = g_config.schedules[i].days;
         s["use_temp_sensor"] = g_config.schedules[i].use_temp_sensor;
+        s["use_auto_on_tmax"] = g_config.schedules[i].use_auto_on_tmax;
         s["channel_id"] = g_config.schedules[i].channel_id;
     }
 
@@ -782,6 +866,7 @@ void HTTPServer::handleConfig() {
     sensors["env_id"] = g_config.sensors.env_id;
     sensors["extra_id"] = g_config.sensors.extra_id;
     sensors["extra_name"] = g_config.sensors.extra_name;
+    sensors["one_wire_pin"] = g_config.sensors.one_wire_pin;
     sensors["triac_max_temp"] = g_config.sensors.triac_max_temp;
 
     // Min temp safety settings
@@ -812,6 +897,12 @@ void HTTPServer::handleConfig() {
     // Don't send password back for security - send empty or placeholder
     doc["auth_password"] = "";
 
+    // Load Meter
+    doc["load_meter_enabled"]  = g_config.load_meter_enabled;
+    doc["load_meter_ip"]       = g_config.load_meter_ip;
+    doc["load_meter_username"] = g_config.load_meter_username;
+    doc["load_meter_password"] = strlen(g_config.load_meter_password) > 0 ? "********" : "";
+
     String response;
     serializeJson(doc, response);
     server_.send(200, "application/json", response);
@@ -838,6 +929,17 @@ void HTTPServer::handleConfigPost() {
                     strlcpy(g_config.auth.password, pw, sizeof(g_config.auth.password));
                 }
             }
+
+            // Load Meter
+            if (!doc["load_meter_enabled"].isNull())
+                g_config.load_meter_enabled = doc["load_meter_enabled"].as<bool>();
+            if (!doc["load_meter_ip"].isNull())
+                strlcpy(g_config.load_meter_ip, doc["load_meter_ip"] | "", sizeof(g_config.load_meter_ip));
+            if (!doc["load_meter_username"].isNull())
+                strlcpy(g_config.load_meter_username, doc["load_meter_username"] | "", sizeof(g_config.load_meter_username));
+            if (!doc["load_meter_password"].isNull() &&
+                strcmp(doc["load_meter_password"] | "", "********") != 0)
+                strlcpy(g_config.load_meter_password, doc["load_meter_password"], sizeof(g_config.load_meter_password));
             
             if (doc["schedules"].is<JsonArray>()) {
                 JsonArray sched = doc["schedules"];
@@ -854,6 +956,7 @@ void HTTPServer::handleConfigPost() {
                     g_config.schedules[i].temp_max = sched[i]["temp_max"] | 60.0f;
                     g_config.schedules[i].days = sched[i]["days"] | 0x7F;
                     g_config.schedules[i].use_temp_sensor = sched[i]["use_temp_sensor"] | true;
+                    g_config.schedules[i].use_auto_on_tmax = sched[i]["use_auto_on_tmax"] | false;
                     g_config.schedules[i].channel_id = sched[i]["channel_id"] | 0;
                 }
                 // Desativar agendamentos bloqueados (1-3) se LITE não ativado
@@ -1075,6 +1178,13 @@ void HTTPServer::handleConfigPost() {
                 if (sensors.containsKey("env_id")) strlcpy(g_config.sensors.env_id, sensors["env_id"] | "", sizeof(g_config.sensors.env_id));
                 if (sensors.containsKey("extra_id")) strlcpy(g_config.sensors.extra_id, sensors["extra_id"] | "", sizeof(g_config.sensors.extra_id));
                 if (sensors.containsKey("extra_name")) strlcpy(g_config.sensors.extra_name, sensors["extra_name"] | "", sizeof(g_config.sensors.extra_name));
+                if (sensors.containsKey("one_wire_pin")) {
+                    uint8_t pin = sensors["one_wire_pin"].as<uint8_t>();
+                    if (pin != 2 && pin != 18 && pin != 19 && pin != 23) pin = 2;
+                    g_config.sensors.one_wire_pin = pin;
+                    extern SystemCore system_core;
+                    system_core.getTempSensor().setOneWirePin(pin);
+                }
                 // Extra2/extra3 — apenas aceites se LITE ativado
                 if (g_lite_enabled) {
                     if (sensors.containsKey("extra2_id")) strlcpy(g_config.sensors.extra2_id, sensors["extra2_id"] | "", sizeof(g_config.sensors.extra2_id));
@@ -1118,10 +1228,10 @@ void HTTPServer::handleConfigPost() {
                     should_restart = true;
                 }
                 if (!should_restart && g_config.mqtt.enabled) {
+                    // A task MQTT deteta a mudança de config via hash e religa em
+                    // background — nunca bloquear o handler HTTP com connect()
                     extern SystemCore system_core;
-                    system_core.getMQTTManager().init(g_config.mqtt, g_config.device_name);
-                    system_core.getMQTTManager().setCommandCallback(handleMQTTCommand);
-                    system_core.getMQTTManager().connect();
+                    system_core.getMQTTManager().startTask();
                 }
                 // Reinitialize energy source if source config changed
                 if (!doc["source"].isNull()) {
@@ -1149,17 +1259,8 @@ void HTTPServer::handleScan() {
 }
 
 void HTTPServer::handleScanSensors() {
-    // This is handled by system_core indirectly or I access the driver if I can.
-    // For clean architecture, I'll return the list of found sensors from the global state 
-    // or call a dedicated function if I had one. 
-    // For now, let's assume we can get it from TemperatureSensor driver instance if it were global,
-    // but SystemCore owns it.
-    // Cleaner: system_core exposes a JSON method for this.
-    // Hack: extern SystemCore, fetch driver.
-    
-    // Better: SystemCore::getFoundSensorsJson()
     extern SystemCore system_core;
-    String json = system_core.getSensorsJson();
+    String json = system_core.rescanSensors();
     server_.send(200, "application/json", json);
 }
 

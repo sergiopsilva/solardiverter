@@ -1,0 +1,62 @@
+========================================
+SolarDiverter PRO v2.0.0
+========================================
+
+Release Date: 2026-09-10
+Build: 2.0.0-pro-build2
+
+WHAT'S NEW IN BUILD 2 (vs build 1)
+----------------------------------
+- Schedule + Tmax + excedente: com "Libertar canal para AUTO quando T >= max"
+  ativo, ao atingir temp_max dentro da janela o modo AUTO passa a aproveitar
+  o excedente solar imediatamente (antes só o fazia depois de a janela
+  terminar). Quando a temperatura desce (histerese de 0.5 C), o schedule
+  retoma o controlo dentro da janela. Correcção em PRO e LITE.
+- WebUI/backend: campo use_auto_on_tmax do agendamento passou a ser
+  serializado no GET /config e lido no POST (antes a checkbox existia mas o
+  firmware ignorava o valor — ficava sempre desligado).
+- Perfis Deye/Sunsynk corrigidos e validados contra fontes externas
+  (home_assistant_solarman / jlopez77-DeyeInverter):
+    * deye_sun (hibrido 1F): + bateria reg 190, + carga reg 178, 16-bit, SOC 1x
+    * NOVO deye_sg04lp3 (hibrido 3F SUN-8/12K-SG04LP3): mapa proprio
+      grid 625 / PV 672 / SOC 588 / bateria 590 / carga 653
+    * deye_string (G03): PV reg 80 (32-bit, escala 0.1), grid reg 82
+    * UI passa a aplicar scale_factor definido no perfil (script.js)
+- Templates Modbus Universal: corrigido Daily Energy (60->108) no template
+  1F e adicionado modbus_deye_sg04lp3.json para os trifasicos.
+
+SECURITY (mantido do build 1)
+-----------------------------
+- CSRF: POSTs exigem header X-SolarDiverter: 1
+- Rate limiting: 25 req/s, bloqueio 5s
+- OTA: autenticacao Web + MD5 (X-MD5)
+- Auth: password min. 8 chars, obrigatoria para ativar
+- Sanitizacao de input (XSS); segredos mascarados nos logs
+- AP de setup WPA2 (password: solardiverter)
+- Ver SECURITY.md para o modelo completo
+
+FIRMWARE INFO
+-------------
+Version: 2.0.0 (build 2)
+Flash Usage: ~89.5% of 1.50 MB (OTA: 2x 1.5 MB app partitions)
+Platform: ESP32 (Espressif32)
+Framework: Arduino
+
+SPIFFS INFO
+-----------
+Size: 917 504 bytes (896 KB)
+Partition: spiffs (Web UI files only, no config.json)
+
+FIRST BOOT BEHAVIOR
+-------------------
+After fresh install (erase_flash + write_flash):
+- Device creates WiFi AP: "SolarDiverter-Setup"
+- Password: solardiverter
+- Access: http://192.168.4.1
+- Configure WiFi in Setup tab
+- Device reboots and connects to your network
+- IMPORTANT: enable Web Authentication (System tab) � required for OTA
+
+CHANGES FROM v1.3.6
+--------------------
+See CHANGELOG.md (v2.0.0-pro sections — build 1 e build 2)

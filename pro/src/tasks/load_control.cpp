@@ -40,26 +40,36 @@ void LoadControl::init(PWMDriver& pwm, const PWMConfig& config) {
              (current_duty_ * 100) / 255);
         pwm_applied = true;
     }
-    // MANUAL mode - apply configured duty immediately
-    else if (g_config.pwm.mode == LoadMode::MANUAL && g_config.pwm.manual_duty > 0) {
+    
+    // MANUAL mode GLOBAL - apply configured duty immediately
+    if (g_config.pwm.mode == LoadMode::MANUAL && g_config.pwm.manual_duty > 0) {
         current_duty_ = g_config.pwm.manual_duty;
         applyDutyAll();
-        LOGI(TAG, "Initialized in MANUAL mode with PWM=%d%% (immediate activation)", 
+        LOGI(TAG, "Initialized in MANUAL mode (global) with PWM=%d%% (immediate activation)", 
              (current_duty_ * 100) / 255);
         pwm_applied = true;
     }
-    // Per-channel BOOST - check if any channel needs immediate activation
-    else {
-        for (uint8_t i = 0; i < 4; i++) {
-            if (g_config.pwm.channels[i].enabled && 
-                g_config.pwm.channels[i].mode == LoadMode::BOOST &&
-                g_config.pwm.channels[i].boost_duty > 0) {
-                // At least one channel in BOOST - apply via applyDutyAll()
-                applyDutyAll();
-                LOGI(TAG, "Initialized with per-channel BOOST active (immediate activation)");
-                pwm_applied = true;
-                break;
-            }
+    
+    // Per-channel BOOST or MANUAL - ALWAYS check (independent of global mode)
+    for (uint8_t i = 0; i < 4; i++) {
+        if (!g_config.pwm.channels[i].enabled) continue;
+        
+        // BOOST per-channel
+        if (g_config.pwm.channels[i].mode == LoadMode::BOOST &&
+            g_config.pwm.channels[i].boost_duty > 0) {
+            applyDutyAll();
+            LOGI(TAG, "Initialized with CH%d in BOOST mode (immediate activation)", i);
+            pwm_applied = true;
+            break;
+        }
+        
+        // MANUAL per-channel
+        if (g_config.pwm.channels[i].mode == LoadMode::MANUAL &&
+            g_config.pwm.channels[i].manual_duty > 0) {
+            applyDutyAll();
+            LOGI(TAG, "Initialized with CH%d in MANUAL mode (immediate activation)", i);
+            pwm_applied = true;
+            break;
         }
     }
     
@@ -96,6 +106,7 @@ void LoadControl::init(PWMDriver& pwm, const PWMConfig& config) {
                 if (is_active && sched.pwm_duty > 0) {
                     current_duty_ = sched.pwm_duty;
                     schedule_active_ = true;
+                    schedule_heating_ = true; // Schedule está a aquecer no arranque (coerente com update())
                     schedule_target_channel_ = sched.channel_id;
                     schedule_target_duty_ = sched.pwm_duty;
                     applyDutyAll();
@@ -240,7 +251,8 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
     // EXCEPTIONS that always win over boost (hardware safety):
     //   - TRIAC overheat (thermal_cutoff_active_): enforced here before boost runs
     //   - Per-channel temp_max (ch_hot[]): enforced inside applyDutyAll()
-    if (g_system_state.boost_active) {
+    // v2.0 fix: duty 0 = boost sem efeito — não bloquear o controlo normal
+    if (g_system_state.boost_active && g_system_state.boost_duty > 0) {
         // Always update and enforce TRIAC thermal protection (hardware safety, cannot be bypassed)
         if (!isnan(triac_temp) && triac_temp > 0.0f) {
             if (triac_temp >= triac_max_temp) {
@@ -276,6 +288,7 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
             }
         }
         excess_power_ = -grid_power;
+        g_system_state.min_temp_safety_active = false;  // Boost: secção min-temp não corre — limpar flag
         return;
     }
 
@@ -300,6 +313,7 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
             excess_power_ = -grid_power;
             schedule_active_ = false;
             g_system_state.schedule_active = false;
+            g_system_state.min_temp_safety_active = false;  // OFF: early return antes da secção min-temp — limpar flag
             return;
         }
         // Has per-channel BOOST: fall through to applyDutyAll() at end of function
@@ -456,6 +470,7 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
         current_duty_ = 0;
         pwm_driver_->setDuty(0);
         excess_power_ = 0;
+        g_system_state.min_temp_safety_active = false;  // DATA TIMEOUT bloqueia AUTO — limpar flag
         return;  // Stop here for AUTO/OFF
     }
     // ========== END DATA TIMEOUT ==========
@@ -509,6 +524,7 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
         current_duty_ = 0;
         pwm_driver_->setDuty(0);
         excess_power_ = -grid_power;
+        g_system_state.min_temp_safety_active = false;  // Corte térmico bloqueia — limpar flag
         return;
     }
     // ========== END THERMAL PROTECTION ==========
@@ -778,13 +794,12 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
             float rd_rated = g_config.pwm.rated_load_w;
             if (rd_rated < 100.0f) rd_rated = 2000.0f;
             float threshold_w = g_config.excess_power_threshold_w;
-            float cur_excess = -grid_power - solar_production;  // rough import estimate
-            // Use conservative target: if no excess, go to min_duty (usually 0)
-            float avail = solar_production + (-grid_power);  // export > 0
-            if (avail <= threshold_w) {
+            // Erro residual de setpoint da rede (positivo = consumir mais)
+            float control_err = (-threshold_w) - grid_power;
+            if (control_err <= 0) {
                 trans_descent_target = g_config.pwm.min_duty;
             } else {
-                float d = ((avail - threshold_w) / rd_rated) * 255.0f;
+                float d = (control_err / rd_rated) * 255.0f;
                 if (d < 0.0f) d = 0.0f;
                 if (d > g_config.pwm.max_duty) d = g_config.pwm.max_duty;
                 trans_descent_target = (uint8_t)d;
@@ -793,10 +808,9 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
             if (current_duty_ > trans_descent_target) {
                 trans_descent_active = true;
                 trans_descent_start_ms = millis();
-                LOGI(TAG, "MODE TRANS DESCENT: %d%% -> %d%% (excess≈%.0fW)",
-                     (current_duty_ * 100) / 255, (trans_descent_target * 100) / 255, avail);
+                LOGI(TAG, "MODE TRANS DESCENT: %d%% -> %d%% (control_err≈%.0fW)",
+                     (current_duty_ * 100) / 255, (trans_descent_target * 100) / 255, control_err);
             }
-            (void)cur_excess;
         }
 
         if (trans_descent_active) {
@@ -884,6 +898,15 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
                 }
                 current_duty_ = new_duty;
                 applyDutyAll();
+            }
+        }
+        // Informar que o min-temp está bloqueado por peak shaving (potência contratada)
+        if (min_temp_floor_ > 0) {
+            static uint32_t last_ps_mintemp_log = 0;
+            if (millis() - last_ps_mintemp_log > 30000) {
+                LOGW(TAG, "Peak Shaving sobrepõe-se ao MinTemp (importação %.0fW > %.0fW)",
+                     grid_power, peak_shave_threshold);
+                last_ps_mintemp_log = millis();
             }
         }
         excess_power_ = -grid_power;
@@ -1020,8 +1043,11 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
     }
     // ========== END TARIFF OVERRIDE ==========
 
-    // Schedule Override
-    if (schedule_active_) {
+    // Schedule Override — só bloqueia o AUTO quando o schedule está a aquecer ou
+    // mantém o canal bloqueado. Se o schedule libertou o canal para AUTO
+    // (use_auto_on_tmax=true e T >= temp_max), deixa o AUTO correr para
+    // aproveitar o excedente solar durante o resto da janela.
+    if (schedule_active_ && schedule_heating_) {
         // A carga já foi definida por processSchedules
         // NOTE: If mode was OFF, we returned above, so this only runs if enabled.
         
@@ -1037,6 +1063,16 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
             }
         }
         // ========== END SCHEDULE PEAK SHAVING PROTECTION ==========
+
+        // Min-temp safety sobrepõe-se ao agendamento (duty mínimo = floor)
+        if (min_temp_floor_ > 0 && g_config.min_temp_override_all && !peak_shaving_active_) {
+            if (current_duty_ < min_temp_floor_) {
+                current_duty_ = min_temp_floor_;
+                applyDutyAll();
+                LOGI(TAG, "Schedule: duty raised to %d%% (min_temp override)",
+                     (min_temp_floor_ * 100) / 255);
+            }
+        }
         
         excess_power_ = -grid_power; // Consistent: positive = exporting
         return;
@@ -1045,7 +1081,10 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
     // Verificar se a bateria tem carga suficiente (se configurado E se há bateria)
     // Só aplica se: min_battery_soc < 100 (está configurado) E battery_soc é válido (> 0)
     bool battery_protection_enabled = (g_config.min_battery_soc < 100.0f) && (battery_soc > 0.0f);
-    if (g_config.pwm.mode == LoadMode::AUTO && battery_protection_enabled && battery_soc < g_config.min_battery_soc) {
+    // Min-temp safety (segurança da água) sobrepõe-se à proteção de bateria quando ativa
+    bool min_temp_override = (min_temp_floor_ > 0) && g_config.min_temp_override_all;
+    if (g_config.pwm.mode == LoadMode::AUTO && battery_protection_enabled &&
+        battery_soc < g_config.min_battery_soc && !min_temp_override) {
         // Se SOC menor que o mínimo configurado, desliga carga (prioriza bateria)
         if (current_duty_ > 0) {
             current_duty_ = 0;
@@ -1079,6 +1118,14 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
     if (battery_power >= 0) {
         // Battery charging or idle - all export + charging is solar excess
         total_excess = grid_export + battery_power;
+        // FIX (build 15): se a rede está a IMPORTAR (grid_power_ctrl > 0), não há
+        // excedente solar disponível — o solar está todo a alimentar casa + bateria.
+        // Desviar o carregamento da bateria aumentaria a importação da rede.
+        // Sintoma reportado: bateria a carregar + casa a importar → PWM "preso" a
+        // 100% e a aquecer sem excedente (e sem min-temp/agendamento ativos).
+        if (grid_power_ctrl > 20.0f) {
+            total_excess = 0.0f;
+        }
     } else {
         // Battery discharging - subtract discharge from export
         // (discharge is negative, so -battery_power is positive)
@@ -1117,10 +1164,11 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
         
         // PROTECTION #1: If battery is discharging, STOP PWM IMMEDIATELY
         // Battery must NEVER supply power to the diverter
+        // (exceção: min-temp safety ativa com override — água fria tem prioridade)
         bool is_discharging_now = battery_power < -g_config.battery_discharge_threshold_w;
         bool is_discharging_avg = battery_power_avg_ < -g_config.battery_discharge_threshold_w;
         
-        if (is_discharging_now || is_discharging_avg) {
+        if ((is_discharging_now || is_discharging_avg) && !min_temp_override) {
             last_batt_discharge_ms_ = now;
             
             if (current_duty_ > 0) {
@@ -1258,17 +1306,19 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
     bool in_stabilization_period = (auto_high_release_ms > 0) && 
                                    ((millis() - auto_high_release_ms) < HIGH_RELEASE_STABILIZATION_MS);
     if (in_stabilization_period && g_config.pwm.mode == LoadMode::AUTO) {
-        // Check if there's excess available
-        if (available_excess > g_config.excess_power_threshold_w) {
+        // Check if there's excess available (rede a exportar mais que o setpoint)
+        // control_error = (-threshold) - grid_power_ctrl > 0  <=>  grid_power_ctrl < -threshold
+        if (grid_power_ctrl < -g_config.excess_power_threshold_w) {
             // There's excess - ramp up gradually
             const int STAB_RAMP_STEP = 5;  // ~2% per cycle
             int new_duty = current_duty_ + STAB_RAMP_STEP;
             if (new_duty > g_config.pwm.max_duty) new_duty = g_config.pwm.max_duty;
             
-            // Limit to what we can safely consume
+            // Limit to what we can safely consume (erro residual sobre o setpoint)
             float rated_load_w = g_config.pwm.rated_load_w;
             if (rated_load_w < 100.0f) rated_load_w = 2000.0f;
-            float max_duty_for_excess = (available_excess / rated_load_w) * 255.0f;
+            float control_error = (-g_config.excess_power_threshold_w) - grid_power_ctrl;
+            float max_duty_for_excess = (control_error / rated_load_w) * 255.0f;
             if (new_duty > (int)max_duty_for_excess) new_duty = (int)max_duty_for_excess;
             
             if (new_duty != current_duty_) {
@@ -1347,10 +1397,11 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
     // }
     // ========== END BATTERY ADJUSTMENT BLOCK ==========
     
-    // Calculate deviation FIRST (needed for dynamic rate limiting)
-    float deviation = excess_power_ - threshold;
-    float abs_deviation = fabs(deviation);
-    
+    // NOTE: o erro de controlo (grid setpoint) é calculado mais abaixo, no
+    // algoritmo PI-like, como `erro = (-threshold) - grid_power_ctrl`.
+    // (deviation/abs_deviation antigas, baseadas em excess_power_ - threshold,
+    //  foram removidas por serem código morto após o loop fixo de 100ms.)
+
     // ========== MIN_TEMP RAPID DESCENT MODE ==========
     // When min_temp safety sub-mode ends, we enter "rapid descent" mode:
     // - PWM descends FAST in steps until it reaches the correct value for current excess
@@ -1369,20 +1420,19 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
         rapid_descent_active = true;
         rapid_descent_start_ms = millis();
         
-        // Calculate target duty based on current excess and rated load power
+        // Calculate target duty based on current grid setpoint error and rated load power
         float rated_load_w = g_config.pwm.rated_load_w;
         if (rated_load_w < 100.0f) rated_load_w = 2000.0f;  // Default 2kW if not set
         
-        if (excess_power_ <= 0) {
-            // No excess / importing - go to min_duty (usually 0)
-            rapid_descent_target = g_config.pwm.min_duty;
-        } else if (excess_power_ < threshold) {
-            // Some excess but below threshold - go to min_duty
+        // Erro residual de setpoint da rede (positivo = consumir mais)
+        float rapid_err = (-threshold) - grid_power_ctrl;
+        
+        if (rapid_err <= 0) {
+            // Rede no setpoint ou a importar demais - ir para min_duty
             rapid_descent_target = g_config.pwm.min_duty;
         } else {
-            // We have excess above threshold - calculate proportional duty
-            // duty_ratio = excess / rated_load
-            float duty_ratio = excess_power_ / rated_load_w;
+            // Erro positivo: rede a exportar demais / importar de menos - duty proporcional
+            float duty_ratio = rapid_err / rated_load_w;
             if (duty_ratio > 1.0f) duty_ratio = 1.0f;
             rapid_descent_target = (uint8_t)(duty_ratio * 255.0f);
             if (rapid_descent_target < g_config.pwm.min_duty) rapid_descent_target = g_config.pwm.min_duty;
@@ -1450,7 +1500,17 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
     
     // Calculate error: positive = exporting (need to increase PWM)
     //                  negative = importing (need to decrease PWM)
-    float erro = excess_power_ - threshold;  // Use excess_power which includes battery
+    // ========== GRID SETPOINT CONTROL ==========
+    // O limiar é o alvo de potência da rede (grid target):
+    //   +150W -> garantir 150W de exportação (grid_power = -150)
+    //   0W    -> exportação zero (grid_power = 0)
+    //   -700W -> garantir 700W de importação (grid_power = +700)
+    // grid_power_ctrl: positivo = importar, negativo = exportar.
+    // erro > 0 => rede está a exportar demais / importar de menos => consumir MAIS
+    // erro < 0 => rede está a importar demais => consumir MENOS
+    float grid_setpoint = -threshold;
+    float erro = grid_setpoint - grid_power_ctrl;
+    // ========== END GRID SETPOINT CONTROL ==========
     float abs_erro_pre = fabs(erro);  // Pre-check for coarse seek
     
     // ========== COARSE SEEK MODE ==========
@@ -1477,7 +1537,7 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
         }
         const bool source_too_slow_for_coarse = (cs_reading_interval_ms >= 2000);
         if (abs_erro_pre > 300.0f && new_reading_pending && !slow_source && !source_too_slow_for_coarse && !block_pwm_increase && !peak_shaving_active_) {
-            float target_duty_f = ((excess_power_ - threshold) / rated_load_w) * 255.0f;
+            float target_duty_f = current_duty_ + (erro / rated_load_w) * 255.0f;
             if (target_duty_f < 0) target_duty_f = 0;
             if (target_duty_f > g_config.pwm.max_duty) target_duty_f = g_config.pwm.max_duty;
             
@@ -1537,7 +1597,7 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
     static uint8_t grid_history_idx = 0;
     
     // Update history (every call = 100ms, so 5 samples = 500ms window)
-    grid_history[grid_history_idx] = excess_power_;
+    grid_history[grid_history_idx] = erro;
     grid_history_idx = (grid_history_idx + 1) % 5;
     
     // Calculate grid instability (max variation in window)
@@ -2318,13 +2378,16 @@ void LoadControl::applyDutyAll() {
     // Hysteresis usa temp_hysteresis_C para evitar oscilação.
     // MANUAL tem precedência se ambas activas no mesmo canal.
     // NOTA: bandas por canal NÃO sobrescrevem agendamentos ativos (schedule tem prioridade).
+    // NOTA: quando schedule liberta canal para AUTO (use_auto_on_tmax), a banda NÃO
+    //   força duty — o cascade/AUTO controla com base no excedente solar real.
     static bool ch_band_on[4]  = {false,false,false,false}; // estado latched (within band)
     for (uint8_t i = 0; i < 4; i++) {
         const PWMChannelConfig& ch = cfg.channels[i];
         if (!ch.enabled) { ch_band_on[i] = false; continue; }
         if (ch_hot[i])   { ch_band_on[i] = false; continue; } // safety > band
         // FIX: Schedule ATIVAMENTE aquecendo tem precedência sobre banda por canal.
-        // Se schedule está ativo MAS parado por Tmax (heating=false), banda pode atuar.
+        // Se schedule está ativo MAS parado por Tmax (heating=false) E use_auto_on_tmax=true:
+        //   não aplica banda — deixa cascade/AUTO usar excedente solar.
         // Excepção: cutoff térmico (temp >= bmax) força 0 SEMPRE — protecção de equipamento.
         bool is_schedule_heating = schedule_heating_ &&
                                     (schedule_target_channel_ < 0 || (uint8_t)schedule_target_channel_ == i);
@@ -2364,10 +2427,14 @@ void LoadControl::applyDutyAll() {
         // - OFF (!ch_band_on): força 0 apenas se temp_min não estiver a forçar aquecimento
         //   (temp_min tem prioridade sobre banda OFF — garantia de segurança mínima)
         // - Schedule ATIVAMENTE aquecendo: bloqueia banda completamente
-        // - Schedule parado por Tmax: banda pode atuar (aproveita excedente)
+        // - Schedule parado por Tmax com use_auto_on_tmax=true: NÃO aplica banda;
+        //   deixa o cascade/AUTO usar excedente solar real (cutoff bmax mantém-se).
+        bool schedule_released_for_auto = schedule_active_ && !schedule_heating_ &&
+            (schedule_target_channel_ < 0 || (uint8_t)schedule_target_channel_ == i);
+
         if (t >= bmax) {
             per_ch_duty[i] = 0;                         // cutoff térmico — sobrepõe tudo
-        } else if (!is_schedule_heating) {
+        } else if (!is_schedule_heating && !schedule_released_for_auto) {
             if (ch_band_on[i]) {
                 per_ch_duty[i] = ch.max_duty;           // ON: aquece ao máximo
             } else if (!ch_min_force[i]) {
@@ -2376,6 +2443,7 @@ void LoadControl::applyDutyAll() {
             // ch_min_force[i]=true: temp_min já definiu piso — banda OFF não interfere
         }
         // Se schedule aquecendo e t < bmax: schedule controla o duty (já definido antes)
+        // Se schedule_released_for_auto: cascade/AUTO controla o duty com base no excedente solar
     }
 
     // Write all 4 channels
@@ -2539,6 +2607,7 @@ bool LoadControl::processSchedules(const ScheduleConfig schedules[4], const stru
 
     // Update state variables
     bool old_schedule_active = schedule_active_;  // Guardar estado anterior para detectar mudanças
+    bool old_schedule_heating = schedule_heating_; // Estado anterior do aquecimento (deteta transição para "liberto para AUTO")
     schedule_active_ = active;
     // schedule_heating_: true se aquecendo OU se parado mas NÃO permite AUTO
     // - duty > 0 → heating = true (aquecendo)
@@ -2584,6 +2653,14 @@ bool LoadControl::processSchedules(const ScheduleConfig schedules[4], const stru
         // ========== SCHEDULE PEAK SHAVING INTEGRATION ==========
         // If peak shaving is active, don't allow schedule to increase duty
         // This ensures electrical safety takes priority over schedules
+        //
+        // Liberto para AUTO (T >= temp_max E use_auto_on_tmax): NÃO forçar
+        // current_duty_ = 0 em cada tick — isso anularia o duty calculado pelo
+        // AUTO com base no excedente solar. Só corta na transição (1º tick da
+        // pausa); nos ticks seguintes o update()/AUTO controla o duty.
+        bool released_for_auto = (target_duty == 0) && allow_auto_on_tmax && !schedule_heating_;
+        bool just_released = released_for_auto && old_schedule_heating;
+        
         if (peak_shaving_active_ && target_duty > current_duty_) {
             // Peak shaving is limiting - don't increase
             static uint32_t last_sched_ps_log = 0;
@@ -2593,6 +2670,8 @@ bool LoadControl::processSchedules(const ScheduleConfig schedules[4], const stru
                 last_sched_ps_log = millis();
             }
             // Keep current_duty_ as is - don't change PWM
+        } else if (released_for_auto && !just_released) {
+            // Canal liberto para AUTO: não mexer no duty — o excedente é gerido pelo AUTO
         } else if (current_duty_ != target_duty) {
              current_duty_ = target_duty;
              applyDutyAll(); // Aplica ao canal alvo (ou cascade se schedule_target_channel_ == -1)

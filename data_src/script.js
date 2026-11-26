@@ -6,8 +6,9 @@ const MAX_SPIFFS_SIZE_BYTES = 1572864;    // 1.5MB max for SPIFFS
 const DEFAULT_MAX_PV_POWER = 4000;        // Default max PV power for gauges
 const DEFAULT_MAX_GRID_POWER = 4000;      // Default max grid power for gauges
 const DEFAULT_MAX_LOAD_POWER = 2000;      // Default max load power for gauges
-const STATUS_UPDATE_INTERVAL_MS = 500;    // Status polling interval (500ms for responsive UI)
+const STATUS_UPDATE_INTERVAL_MS = 2000;   // Status polling interval (2s — less load on ESP32 single-threaded server)
 const LOG_UPDATE_INTERVAL_MS = 5000;      // Log polling interval
+let statusIntervalId = null;              // Track setInterval ID so OTA can pause polling
 
 // ============================================================
 // INTERNATIONALIZATION (i18n)
@@ -44,6 +45,8 @@ function setLanguage(lang) {
         if (!text) return;
         if (el.tagName === 'INPUT' && el.type === 'button') {
             el.value = text;
+        } else if (text.includes('<')) {
+            el.innerHTML = text;
         } else {
             el.textContent = text;
         }
@@ -324,6 +327,12 @@ function applyModelPresets(model, brand, isRestoring = false) {
         if (use32bitEl) use32bitEl.checked = model.use_32bit_registers;
     }
 
+    // Apply scale factor from profile (only on new selection)
+    if (model.scale_factor !== undefined && !isRestoring && !isRestoringFromConfig) {
+        const scaleEl = document.getElementById('scale_factor');
+        if (scaleEl) scaleEl.value = model.scale_factor;
+    }
+
     // Apply battery_power register from profile
     if (model.registers && model.registers.battery_power && !isRestoring && !isRestoringFromConfig) {
         const battPwrEl = document.getElementById('batt_power_reg');
@@ -435,6 +444,18 @@ function toggleStaticIP() {
                 document.getElementById('wifi-dns2').value = window.currentNetwork.dns2 || '';
             }
         }
+    }
+}
+
+function updateLoadMeterStatus(data) {
+    const liveDiv = document.getElementById('load-meter-live');
+    const powerSpan = document.getElementById('load-meter-power');
+    if (!liveDiv || !powerSpan) return;
+    if (data.load_meter_enabled && data.load_power_from_meter) {
+        powerSpan.textContent = Math.round(data.load_power || 0);
+        liveDiv.style.display = 'flex';
+    } else {
+        liveDiv.style.display = 'none';
     }
 }
 
@@ -578,6 +599,9 @@ function updateStatus() {
             if (document.getElementById('load-power-est')) {
                 document.getElementById('load-power-est').textContent = Math.round(data.load_power || 0) + ' W';
             }
+
+            // Load Meter live reading
+            updateLoadMeterStatus(data);
             
             // Potências por Fase (sistemas trifásicos)
             const phaseSection = document.getElementById('phase-power-section');
@@ -767,6 +791,10 @@ function updateStatus() {
                 const buildEl = document.getElementById('about-build');
                 if (buildEl) buildEl.textContent = data.build_date + ' ' + data.build_time;
             }
+            if (data.build_number !== undefined) {
+                const buildNumEl = document.getElementById('about-build-number');
+                if (buildNumEl) buildNumEl.textContent = data.build_number;
+            }
             if (data.chip_id) {
                 const chipEl = document.getElementById('about-chip-id');
                 if (chipEl) chipEl.textContent = data.chip_id;
@@ -929,7 +957,7 @@ function updateEnergyFlow(data) {
     if (gaugeDivVal) gaugeDivVal.textContent = pwmPercent + '%';
     updateGauge('gauge-diverter', pwmPercent);
     if (lineDiverter) {
-        setFlowClass(lineDiverter, pwmPercent > 0 ? 'flow-green-vertical' : 'flow-inactive');
+        setFlowClass(lineDiverter, pwmPercent > 0 ? 'flow-green' : 'flow-inactive');
     }
 
     // Diverter -> Resistência
@@ -937,12 +965,15 @@ function updateEnergyFlow(data) {
     const valRes = document.getElementById('val-res');
     const gaugeResVal = document.getElementById('gauge-res-val');
     const resPower = Math.round(data.load_power || 0);
+    const usingRealMeter = !!(data.load_meter_enabled && data.load_power_from_meter);
     if (valRes) valRes.textContent = resPower + ' W';
     if (gaugeResVal) gaugeResVal.textContent = resPower + ' W';
     updateGauge('gauge-res', (resPower / maxResPower) * 100);
     if (lineRes) {
         setFlowClass(lineRes, resPower > 10 ? 'flow-green' : 'flow-inactive');
     }
+    const realBadge = document.getElementById('flow-res-real-badge');
+    if (realBadge) realBadge.style.display = usingRealMeter ? 'inline-block' : 'none';
 
     // Temperature in resistance box (water)
     const flowTempWater = document.getElementById('flow-temp-water');
@@ -1241,6 +1272,10 @@ function loadConfig() {
                     // Load use_temp_sensor
                     const useTempEl = document.getElementById(`sched_${i}_use_temp`);
                     if (useTempEl) useTempEl.checked = sched.use_temp_sensor !== false; // Default true
+
+                    // Load use_auto_on_tmax
+                    const useAutoTmaxEl = document.getElementById(`sched_${i}_use_auto_tmax`);
+                    if (useAutoTmaxEl) useAutoTmaxEl.checked = sched.use_auto_on_tmax === true; // Default false
                     
                     // Load channel_id
                     const chEl = document.getElementById(`sched_${i}_channel`);
@@ -1302,6 +1337,10 @@ function loadConfig() {
                 window.pendingSensorConfig = data.sensors;
                 // Try to set values now (if dropdowns already populated)
                 restoreSensorSelections(data.sensors);
+                const oneWirePinEl = document.getElementById('onewire-pin');
+                if (oneWirePinEl && data.sensors.one_wire_pin !== undefined) {
+                    oneWirePinEl.value = String(data.sensors.one_wire_pin);
+                }
             }
 
             // Restore min temp safety settings
@@ -1357,6 +1396,19 @@ function loadConfig() {
             if (data.pwm_channels && Array.isArray(data.pwm_channels)) {
                 loadPWMChannels(data.pwm_channels);
             }
+
+            // Load Meter
+            const lmEnabled = document.getElementById('load_meter_enabled');
+            if (lmEnabled) {
+                lmEnabled.checked = data.load_meter_enabled || false;
+                const lmFields = document.getElementById('load-meter-fields');
+                if (lmFields) lmFields.style.display = data.load_meter_enabled ? '' : 'none';
+            }
+            const lmIp = document.getElementById('load_meter_ip');
+            if (lmIp && data.load_meter_ip) lmIp.value = data.load_meter_ip;
+            const lmUser = document.getElementById('load_meter_username');
+            if (lmUser && data.load_meter_username) lmUser.value = data.load_meter_username;
+            // Don't populate password for security
         })
         .catch(error => console.error('Error fetching config:', error));
 }
@@ -1775,6 +1827,10 @@ function saveConfig(formDataObject, restartAfterSave = false, showPopup = false)
             // use_temp_sensor checkbox
             const useTempEl = document.getElementById(`sched_${i}_use_temp`);
             const useTemp = useTempEl ? useTempEl.checked : true;
+
+            // use_auto_on_tmax checkbox
+            const useAutoTmaxEl = document.getElementById(`sched_${i}_use_auto_tmax`);
+            const useAutoTmax = useAutoTmaxEl ? useAutoTmaxEl.checked : false;
             
             // channel_id selector
             const chSelEl = document.getElementById(`sched_${i}_channel`);
@@ -1803,6 +1859,7 @@ function saveConfig(formDataObject, restartAfterSave = false, showPopup = false)
                 temp_max: parseFloat(tMax),
                 days: days,
                 use_temp_sensor: useTemp,
+                use_auto_on_tmax: useAutoTmax,
                 channel_id: channelId
             });
             
@@ -1825,6 +1882,7 @@ function saveConfig(formDataObject, restartAfterSave = false, showPopup = false)
     const s_triac = document.getElementById('sensor-triac')?.value;
     const s_env = document.getElementById('sensor-env')?.value;
     const s_extra = document.getElementById('sensor-extra')?.value;
+    const s_onewire_pin = document.getElementById('onewire-pin')?.value;
     const s_extra_name = document.getElementById('sensor-extra-name')?.value;
     const s_extra2 = document.getElementById('sensor-extra2')?.value;
     const s_extra2_name = document.getElementById('sensor-extra2-name')?.value;
@@ -1840,8 +1898,14 @@ function saveConfig(formDataObject, restartAfterSave = false, showPopup = false)
                             (s_extra && s_extra.length > 0) ||
                             (s_extra2 && s_extra2.length > 0) ||
                             (s_extra3 && s_extra3.length > 0);
+    // Always send one_wire_pin and triac_max_temp so pin selection is always persisted
+    formDataObject.sensors = {
+        one_wire_pin: parseInt(s_onewire_pin) || 2,
+        triac_max_temp: parseFloat(s_max_t) || 65.0
+    };
+    // Only add sensor IDs when at least one is configured (guard against overwriting with empty values)
     if (hasSensorConfig) {
-        formDataObject.sensors = {
+        Object.assign(formDataObject.sensors, {
             water_id: s_water || "",
             triac_id: s_triac || "",
             env_id: s_env || "",
@@ -1850,9 +1914,8 @@ function saveConfig(formDataObject, restartAfterSave = false, showPopup = false)
             extra2_id: s_extra2 || "",
             extra2_name: s_extra2_name || "",
             extra3_id: s_extra3 || "",
-            extra3_name: s_extra3_name || "",
-            triac_max_temp: parseFloat(s_max_t) || 65.0
-        };
+            extra3_name: s_extra3_name || ""
+        });
     }
 
     // Bundle min_temp safety settings (Temperature tab)
@@ -2501,6 +2564,9 @@ function uploadFirmware() {
     progressBar.textContent = '0%';
     statusText.textContent = t('preparing_upload');
     
+    // Pause status polling during OTA so single-threaded WebServer isn't flooded
+    if (statusIntervalId) { clearInterval(statusIntervalId); statusIntervalId = null; }
+    
     const formData = new FormData();
     formData.append('firmware', file);
     
@@ -2550,19 +2616,20 @@ function uploadFirmware() {
         } else {
             progressBar.style.background = '#f44336';
             statusText.textContent = t('upload_failed') + ': ' + (xhr.responseText || t('unknown_error'));
+            if (!statusIntervalId) statusIntervalId = setInterval(updateStatus, STATUS_UPDATE_INTERVAL_MS);
         }
     });
     
     xhr.addEventListener('error', () => {
         progressBar.style.background = '#f44336';
         statusText.textContent = t('connection_error_try_again');
+        if (!statusIntervalId) statusIntervalId = setInterval(updateStatus, STATUS_UPDATE_INTERVAL_MS);
     });
     
     xhr.addEventListener('abort', () => {
         statusText.textContent = t('upload_cancelled');
+        if (!statusIntervalId) statusIntervalId = setInterval(updateStatus, STATUS_UPDATE_INTERVAL_MS);
     });
-    
-    xhr.open('POST', '/update');
     xhr.send(formData);
 }
 
@@ -2601,6 +2668,9 @@ function uploadSPIFFS() {
     progressBar.style.width = '0%';
     progressBar.textContent = '0%';
     statusText.textContent = t('preparing_upload');
+    
+    // Pause status polling during OTA
+    if (statusIntervalId) { clearInterval(statusIntervalId); statusIntervalId = null; }
     
     const formData = new FormData();
     formData.append('spiffs', file);
@@ -2649,16 +2719,19 @@ function uploadSPIFFS() {
         } else {
             progressBar.style.background = '#f44336';
             statusText.textContent = t('upload_failed') + ': ' + (xhr.responseText || t('unknown_error'));
+            if (!statusIntervalId) statusIntervalId = setInterval(updateStatus, STATUS_UPDATE_INTERVAL_MS);
         }
     });
     
     xhr.addEventListener('error', () => {
         progressBar.style.background = '#f44336';
         statusText.textContent = t('connection_error_try_again');
+        if (!statusIntervalId) statusIntervalId = setInterval(updateStatus, STATUS_UPDATE_INTERVAL_MS);
     });
     
     xhr.addEventListener('abort', () => {
         statusText.textContent = t('upload_cancelled');
+        if (!statusIntervalId) statusIntervalId = setInterval(updateStatus, STATUS_UPDATE_INTERVAL_MS);
     });
     
     xhr.open('POST', '/update-spiffs');
@@ -2690,7 +2763,7 @@ document.addEventListener('DOMContentLoaded', () => {
     fetchLogs(); // Initial log fetch
 
     // Set intervals
-    setInterval(updateStatus, STATUS_UPDATE_INTERVAL_MS); // Use constant (1s)
+    statusIntervalId = setInterval(updateStatus, STATUS_UPDATE_INTERVAL_MS); // store ID so OTA can pause polling
     // Log polling only when logs tab is visible
     setInterval(() => {
         const logTab = document.getElementById('log-content');
@@ -2771,6 +2844,19 @@ document.addEventListener('DOMContentLoaded', () => {
         // Checkbox para mqtt_enabled
         data['mqtt_enabled'] = document.getElementById('mqtt-enable')?.checked || false;
         saveConfig(data, true, true); // restart=true, showPopup=true
+    });
+
+    // Load Meter form handler
+    document.getElementById('load-meter-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const data = {
+            load_meter_enabled: document.getElementById('load_meter_enabled')?.checked || false,
+            load_meter_ip:       document.getElementById('load_meter_ip')?.value || '',
+            load_meter_username: document.getElementById('load_meter_username')?.value || '',
+        };
+        const pw = document.getElementById('load_meter_password')?.value || '';
+        if (pw && pw !== '********') data.load_meter_password = pw;
+        saveConfig(data, false, true);
     });
 
     // Network/IP settings form handler

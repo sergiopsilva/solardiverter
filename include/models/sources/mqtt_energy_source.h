@@ -33,6 +33,11 @@ public:
 
     void begin() override {
         mqttClient_.setServer(broker_.c_str(), port_);
+        // Timeouts curtos: evitar que connect/read de ligação morta bloqueiem o
+        // loop principal 15-30s (default PubSubClient) — a fonte é polida no loop.
+        mqttClient_.setSocketTimeout(3);
+        mqttClient_.setKeepAlive(15);
+        wifiClient_.setTimeout(3);
         mqttClient_.setCallback([this](char* topic, byte* payload, unsigned int length) {
             this->handleMessage(topic, payload, length);
         });

@@ -1,7 +1,7 @@
 {
   "_marca": "Deye / Sunsynk",
   "_modelos": ["SUN-5K-SG03LP1", "SUN-8K-SG04LP1", "Sunsynk 5.5kW", "Sunsynk 8kW"],
-  "_notas": "Deye e Sunsynk usam o mesmo protocolo. Valores em W sem escala. Slave ID tipicamente 1.",
+  "_notas": "Deye e Sunsynk usam o mesmo protocolo. Valores em W sem escala. Slave ID tipicamente 1. IMPORTANTE: a ligação é feita ao LOGGER Solarman (porta 8899) que usa o protocolo proprietário V5 — o Modbus RTU vai encapsulado em frames V5 com o SN do logger (não aceita Modbus TCP puro). Mapa validado no SUN-6K-SG05LP1-EU-AM2-P.",
   
   "modbus": {
     "ip": "192.168.1.XX",
@@ -107,7 +107,7 @@
     },
     {
       "nome": "Daily Energy",
-      "endereco": 60,
+      "endereco": 108,
       "tipo_registo": "holding",
       "tamanho": "16-bit",
       "tipo_dado": "uint16",

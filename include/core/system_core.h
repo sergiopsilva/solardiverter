@@ -66,6 +66,11 @@ public:
     String getSensorsJson();
 
     /**
+     * Rescan OneWire bus and return updated JSON array of found sensors
+     */
+    String rescanSensors();
+
+    /**
      * Muda de modo de operação
      */
     void setMode(OperationMode mode);
@@ -91,7 +96,15 @@ private:
     Shelly3EM shelly_3em_;
     Inverter inverter_;
     EnergySource* energy_source_ = nullptr;
-    
+
+    // Load meter: Shelly Plug/1PM em série com a carga
+    struct LoadMeterState {
+        float   power_w    = 0.0f;
+        bool    valid      = false;
+        uint8_t failures   = 0;
+        uint32_t last_ok_ms = 0;
+    } load_meter_state_;
+
     // Tarefas
     LoadControl load_ctrl_;
     Watchdog watchdog_;
@@ -99,6 +112,7 @@ private:
 public:
     MQTTManager& getMQTTManager() { return mqtt_mgr_; }
     PWMDriver& getPWMDriver() { return pwm_driver_; }
+    TemperatureSensor& getTempSensor() { return temp_sensor_; }
     void reinitSource() { setupSource(); }
 
 private:
@@ -120,6 +134,7 @@ private:
     void handleButtonInput();
     void setupSource();
     void updateSensors();
+    void updateLoadMeter();
     void updatePower();
     void updateDisplay();
     void updateMQTT();

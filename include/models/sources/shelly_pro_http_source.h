@@ -1,11 +1,13 @@
 #pragma once
 /**
  * @file shelly_pro_http_source.h
- * @brief Shelly Pro 3EM / Pro EM 50 (Gen2 API) energy source
+ * @brief Shelly Pro 3EM / Pro EM 50 (Gen2/Gen3 API) energy source
  * 
- * Uses Gen2 RPC API: GET /rpc/EM.GetStatus?id=0
- * Response: {"total_act_power": 2484.782, "a_act_power": 951.2, "b_act_power": -951.1, ...}
- * Negative total_act_power = exporting to grid
+ * Uses Gen2/Gen3 RPC API: GET /rpc/Shelly.GetStatus
+ * Supports two hardware variants automatically:
+ *   Format A (EM component):  em:0  → a_act_power / b_act_power / c_act_power
+ *   Format B (EM1 components): em1:0 / em1:1 / em1:2 → act_power
+ * Negative power = exporting to grid
  */
 
 #include "models/energy_source.h"
@@ -26,7 +28,7 @@ class ShellyProHttpSource : public EnergySource {
     }
 public:
     ShellyProHttpSource(const String& ip) : ip_(ip), lastPoll_(0) {
-        endpoint_ = "http://" + ip_ + "/rpc/EM.GetStatus?id=0";
+        endpoint_ = "http://" + ip_ + "/rpc/Shelly.GetStatus";
     }
 
     void begin() override {
@@ -34,7 +36,7 @@ public:
     }
 
     void loop() override {
-        uint32_t interval = (consecutive_failures_ >= 3) ? 15000 : 1000;
+        uint32_t interval = (consecutive_failures_ >= 3) ? 60000 : 20000;
         if (millis() - lastPoll_ < interval) return; // Rate limit
         lastPoll_ = millis();
 
@@ -62,27 +64,37 @@ public:
             return;
         }
 
-        // Gen2 API returns total_act_power in Watts
-        // Negative = export, Positive = import
-        if (doc["total_act_power"].is<float>()) {
-            gridPower_ = doc["total_act_power"].as<float>();
-            
-            // Individual phase powers (for 3-phase meters)
-            if (doc["a_act_power"].is<float>()) {
-                phaseA_ = doc["a_act_power"].as<float>();
-            }
-            if (doc["b_act_power"].is<float>()) {
-                phaseB_ = doc["b_act_power"].as<float>();
-            }
-            if (doc["c_act_power"].is<float>()) {
-                phaseC_ = doc["c_act_power"].as<float>();
-            }
-            
+        // --- Format A: EM component (classic Shelly Pro 3EM) ---
+        // "em:0": {"a_act_power":X, "b_act_power":Y, "c_act_power":Z, "total_act_power":T}
+        JsonVariant vtotal = doc["em:0"]["total_act_power"];
+        if (!vtotal.isNull()) {
+            gridPower_ = vtotal.as<float>();
+            JsonVariant va = doc["em:0"]["a_act_power"];
+            JsonVariant vb = doc["em:0"]["b_act_power"];
+            JsonVariant vc = doc["em:0"]["c_act_power"];
+            if (!va.isNull()) phaseA_ = va.as<float>();
+            if (!vb.isNull()) phaseB_ = vb.as<float>();
+            if (!vc.isNull()) phaseC_ = vc.as<float>();
             online_ = true;
             consecutive_failures_ = 0;
             return;
         }
-        
+
+        // --- Format B: EM1 components (Shelly Pro 3EM EM1 variant) ---
+        // "em1:0":{"act_power":X}, "em1:1":{...}, "em1:2":{...}
+        JsonVariant v0 = doc["em1:0"]["act_power"];
+        JsonVariant v1 = doc["em1:1"]["act_power"];
+        JsonVariant v2 = doc["em1:2"]["act_power"];
+        if (!v0.isNull()) {
+            phaseA_ = v0.as<float>();
+            phaseB_ = v1.isNull() ? 0.0f : v1.as<float>();
+            phaseC_ = v2.isNull() ? 0.0f : v2.as<float>();
+            gridPower_ = phaseA_ + phaseB_ + phaseC_;
+            online_ = true;
+            consecutive_failures_ = 0;
+            return;
+        }
+
         online_ = false;
         consecutive_failures_++;
     }

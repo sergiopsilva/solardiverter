@@ -54,6 +54,7 @@ public:
         src.soc_scale_10 = s["soc_scale_10"] | true;
         src.use_solarman_v5 = s["use_solarman_v5"] | false;
         src.logger_sn = s["logger_sn"] | (uint32_t)0;
+        strlcpy(src.sems_plant_id, s["sems_plant_id"] | "", sizeof(src.sems_plant_id));
     }
 
     // Helper: serialize EnergySourceConfig into a JsonObject
@@ -95,6 +96,7 @@ public:
         s["soc_scale_10"] = src.soc_scale_10;
         s["use_solarman_v5"] = src.use_solarman_v5;
         s["logger_sn"] = src.logger_sn;
+        s["sems_plant_id"] = src.sems_plant_id;
     }
 
     /**

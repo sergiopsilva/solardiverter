@@ -23,6 +23,8 @@ void debugPrintConfigFile() {
 }
 #include "core/system_core.h"
 #include <SPIFFS.h>
+#include <HTTPClient.h>
+#include <ArduinoJson.h>
 #include <ESPmDNS.h>
 #include <NetBIOS.h>
 #include <WiFi.h>
@@ -148,7 +150,10 @@ void SystemCore::run() {
     // NTP re-sync a cada 24h para manter relógio preciso
     static uint32_t last_ntp_sync = 0;
     if (now - last_ntp_sync >= 86400000) { // 24 horas
-        configTime(0, 0, config_.ntp_server);
+        // configTzTime mantém o timezone configurado. configTime(0,0,...)
+        // repunha o TZ para UTC a cada re-sync (setTimeZone interno),
+        // o que fazia o relógio "desconfigurar" ~24h após o boot.
+        configTzTime(g_config.timezone, g_config.ntp_server);
         LOGI(TAG, "NTP re-sync triggered");
         last_ntp_sync = now;
     }
@@ -158,6 +163,7 @@ void SystemCore::run() {
         last_update_ms_ = now;
         handleButtonInput();
         updateSensors();
+        updateLoadMeter();
         updatePower();
         updateDisplay();
         updateMQTT();
@@ -173,7 +179,11 @@ void SystemCore::run() {
     pwm_driver_.update();
 
     // Flush dirty config to flash (throttled: save after 30s of no changes)
-    if (g_system_state.config_dirty && (millis() - g_system_state.config_dirty_time > 30000)) {
+    // config_dirty_time==0 significa "gravar JÁ" (usado pelos comandos MQTT
+    // que correm na task dedicada e não podem escrever flash directamente)
+    if (g_system_state.config_dirty &&
+        (g_system_state.config_dirty_time == 0 ||
+         (millis() - g_system_state.config_dirty_time > 30000))) {
         ConfigManager::save(g_config);
         g_system_state.config_dirty = false;
         LOGI(TAG, "Config saved to flash (throttled)");
@@ -249,6 +259,7 @@ void SystemCore::initHardware() {
     pwm_driver_.init(config_.pwm.frequency);
     
     // Sensores de temperatura
+    temp_sensor_.setOneWirePin(g_config.sensors.one_wire_pin);
     temp_sensor_.init();
     
     // LED de status
@@ -319,10 +330,8 @@ void SystemCore::initNetwork() {
                 LOGE(TAG, "NetBIOS setup failed");
             }
 
-            // Init NTP
-            configTime(0, 0, config_.ntp_server);
-            setenv("TZ", config_.timezone, 1);
-            tzset();
+            // Init NTP (configTzTime aplica o TZ configurado e inicia o SNTP)
+            configTzTime(config_.timezone, config_.ntp_server);
             LOGI(TAG, "NTP configured: Server=%s, TZ=%s", config_.ntp_server, config_.timezone);
 
         } else {
@@ -341,13 +350,13 @@ void SystemCore::initNetwork() {
     // Inicializar HTTP server - Passando wifi_mgr para gerir scans
     http_server_.begin(&wifi_mgr_);
     
-    // Inicializar MQTT (se configurado)
+    // Inicializar MQTT (se configurado) — ligação em task dedicada (background)
+    // Não bloquear o arranque: se o broker estiver inacessível, connect() podia
+    // demorar 15-30s dentro de initServices().
     if (config_.mqtt.enabled) {
         mqtt_mgr_.init(config_.mqtt, config_.device_name);
         mqtt_mgr_.setCommandCallback(handleMQTTCommand);
-        if (mqtt_mgr_.connect()) {
-            g_system_state.mqtt_connected = true;
-        }
+        mqtt_mgr_.startTask();
     }
 }
 
@@ -558,6 +567,11 @@ String SystemCore::getSensorsJson() {
     return json;
 }
 
+String SystemCore::rescanSensors() {
+    temp_sensor_.rescan();
+    return getSensorsJson();
+}
+
 void SystemCore::setupSource() {
     if (energy_source_ != nullptr) {
         delete energy_source_;
@@ -570,6 +584,66 @@ void SystemCore::setupSource() {
         LOGI(TAG, "Dynamic source initialized: %s", energy_source_->getName());
     } else {
         LOGE(TAG, "Failed to initialize source: %s", config_.source.type);
+    }
+}
+
+void SystemCore::updateLoadMeter() {
+    if (!g_config.load_meter_enabled || g_config.load_meter_ip[0] == '\0') {
+        load_meter_state_.valid = false;
+        return;
+    }
+
+    // Poll a cada 2 segundos
+    static uint32_t last_lm_poll = 0;
+    uint32_t now = millis();
+    if ((now - last_lm_poll) < 2000) return;
+    last_lm_poll = now;
+
+    bool parsed = false;
+    float power = 0.0f;
+
+    auto tryParse = [&](const String& url, bool rpc) -> bool {
+        WiFiClient client;
+        client.setTimeout(1500);
+        HTTPClient http;
+        http.setTimeout(1500);
+        if (!http.begin(client, url)) { client.stop(); return false; }
+        if (g_config.load_meter_username[0] != '\0') {
+            http.setAuthorization(g_config.load_meter_username, g_config.load_meter_password);
+        }
+        int code = http.GET();
+        if (code != HTTP_CODE_OK) { http.end(); client.stop(); return false; }
+        JsonDocument doc;
+        if (deserializeJson(doc, http.getStream())) { http.end(); client.stop(); return false; }
+        http.end(); client.stop();
+        if (rpc) {
+            if (!doc["switch:0"]["apower"].isNull())  { power = doc["switch:0"]["apower"].as<float>();  return true; }
+            if (!doc["pm1:0"]["apower"].isNull())     { power = doc["pm1:0"]["apower"].as<float>();     return true; }
+            if (!doc["pm1:0"]["act_power"].isNull())  { power = doc["pm1:0"]["act_power"].as<float>();  return true; }
+        } else {
+            if (doc["meters"].is<JsonArray>() && doc["meters"].size() >= 1) {
+                power = doc["meters"][0]["power"].as<float>(); return true;
+            }
+            if (doc["emeters"].is<JsonArray>() && doc["emeters"].size() >= 1) {
+                power = doc["emeters"][0]["power"].as<float>(); return true;
+            }
+        }
+        return false;
+    };
+
+    String base = "http://";
+    base += g_config.load_meter_ip;
+    parsed = tryParse(base + "/rpc/Shelly.GetStatus", true);
+    if (!parsed) parsed = tryParse(base + "/status", false);
+
+    if (parsed) {
+        load_meter_state_.power_w    = power;
+        load_meter_state_.valid      = true;
+        load_meter_state_.failures   = 0;
+        load_meter_state_.last_ok_ms = millis();
+    } else {
+        if (load_meter_state_.failures < 255) load_meter_state_.failures++;
+        if (load_meter_state_.failures >= 3)  load_meter_state_.valid = false;
     }
 }
 
@@ -662,8 +736,14 @@ void SystemCore::updatePower() {
     g_system_state.pwm_duty = load_ctrl_.getPWM();
     g_system_state.power.excess_power_w = load_ctrl_.getExcessPower();
 
-    // 5. Estimate Load Consumption
-    g_system_state.power.load_power_w = (g_system_state.pwm_duty / 255.0f) * g_config.pwm.rated_load_w;
+    // 5. Load Consumption — medidor real se disponível, senão estimativa PWM
+    if (load_meter_state_.valid) {
+        g_system_state.power.load_power_w = load_meter_state_.power_w;
+        g_system_state.power.load_power_from_meter = true;
+    } else {
+        g_system_state.power.load_power_w = (g_system_state.pwm_duty / 255.0f) * g_config.pwm.rated_load_w;
+        g_system_state.power.load_power_from_meter = false;
+    }
     
     // Note: power.last_update_ms is now set ONLY when source provides fresh data (above)
     // This allows load_control timeout detection to work correctly
@@ -763,40 +843,16 @@ void SystemCore::updateDisplay() {
 }
 
 void SystemCore::updateMQTT() {
-    if (!g_config.mqtt.enabled) {
-        return;
+    // MQTT corre em task dedicada (core 0) — ver MQTTManager::mqttTaskFn.
+    // A task trata: ligação/reconexão, deteção de mudanças de config via hash,
+    // processamento de comandos e publicação de estado (throttle 2s).
+    // O loop principal apenas:
+    //  1. Inicia a task lazy (MQTT activado via web após o boot)
+    if (g_config.mqtt.enabled) {
+        mqtt_mgr_.startTask();  // no-op se a task já estiver a correr
     }
-    
-    // Lazy init: se MQTT foi activado via web após o boot
-    // Detect broker/credential changes via generation counter
-    static bool mqtt_initialized = false;
-    static uint32_t mqtt_config_hash = 0;
-    
-    // Simple hash of MQTT config to detect changes
-    uint32_t current_hash = 0;
-    for (const char* p = g_config.mqtt.broker; *p; p++) current_hash = current_hash * 31 + *p;
-    current_hash = current_hash * 31 + g_config.mqtt.port;
-    for (const char* p = g_config.mqtt.username; *p; p++) current_hash = current_hash * 31 + *p;
-    for (const char* p = g_config.mqtt.password; *p; p++) current_hash = current_hash * 31 + *p;
-    
-    if (!mqtt_initialized || current_hash != mqtt_config_hash) {
-        config_.mqtt = g_config.mqtt;
-        mqtt_mgr_.init(config_.mqtt, g_config.device_name);
-        mqtt_mgr_.setCommandCallback(handleMQTTCommand);
-        mqtt_mgr_.connect();
-        mqtt_initialized = true;
-        mqtt_config_hash = current_hash;
-        config_.mqtt.enabled = true;
-        LOGI(TAG, "MQTT %s completed", current_hash != mqtt_config_hash ? "re-init" : "lazy-init");
-    }
-    
-    mqtt_mgr_.update();
+    //  2. Reflete o estado da ligação para o UI/status
     g_system_state.mqtt_connected = mqtt_mgr_.isConnected();
-    
-    // Publicar estado periodicamente via Home Assistant Discovery
-    if (mqtt_mgr_.isConnected()) {
-        mqtt_mgr_.publishState(g_system_state, config_);
-    }
 }
 
 // Callback estático para processar comandos MQTT do Home Assistant
@@ -804,14 +860,15 @@ void handleMQTTCommand(const char* command, const char* payload) {
     LOGI("MQTT", "Command received: %s = %s", command, payload);
     
     // Protecção: Ignorar comandos de modo nos primeiros 30 segundos após boot
-    // Evita que mensagens retidas ou estados salvos do HA forcem modo OFF
+    // Evita que mensagens retidas ou estados salvos do HA forcem modo OFF.
+    // AUTO e MANUAL são seguros e são aplicados de imediato.
     static bool boot_protection_active = true;
     static uint32_t boot_time = 0;
     if (boot_time == 0) boot_time = millis();
     
     if (boot_protection_active && (millis() - boot_time) < 30000) {
-        if (strcmp(command, "mode") == 0) {
-            LOGI("MQTT", "BLOCKED: mode command during boot protection (first 30s)");
+        if (strcmp(command, "mode") == 0 && strcmp(payload, "OFF") == 0) {
+            LOGI("MQTT", "BLOCKED: mode=OFF during boot protection (first 30s)");
             return;
         }
     } else {
@@ -830,7 +887,10 @@ void handleMQTTCommand(const char* command, const char* payload) {
         // Update system state immediately for instant UI feedback
         g_system_state.pwm_mode = g_config.pwm.mode;
         LOGI("MQTT", "Mode changed: %d -> %d", (int)old_mode, (int)g_config.pwm.mode);
-        ConfigManager::save(g_config);
+        // Throttle flash writes: mark dirty, save handled in main loop.
+        // (O comando corre na task MQTT — nunca escrever flash aqui.)
+        g_system_state.config_dirty = true;
+        g_system_state.config_dirty_time = millis();
     } 
     else if (strcmp(command, "manual_duty") == 0) {
         int pct = atoi(payload);

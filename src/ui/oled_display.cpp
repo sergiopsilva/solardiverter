@@ -55,18 +55,18 @@ void SystemDisplay::drawSplash() {
 void SystemDisplay::drawHeader(const SystemState& state, const char* ip, const char* source_name, bool source_error) {
     display_.setFont(ArialMT_Plain_10);
     
-    // Left: SolarDiverter
+    // Line 1: SolarDiverter (left)
     display_.setTextAlignment(TEXT_ALIGN_LEFT);
     display_.drawString(0, 0, "SolarDiverter");
     
-    // Right: IP address
+    // Line 2: IP address (right) — separate line to avoid overlap with long IPs
     display_.setTextAlignment(TEXT_ALIGN_RIGHT);
     if (state.wifi_connected) {
-        display_.drawString(128, 0, ip);
+        display_.drawString(128, 10, ip);
     } else {
-        display_.drawString(128, 0, "No WiFi");
+        display_.drawString(128, 10, "No WiFi");
     }
-    display_.drawHorizontalLine(0, 12, 128);
+    display_.drawHorizontalLine(0, 21, 128);
 }
 
 void SystemDisplay::drawStatusEnergy(const SystemState& state, const char* ip, const char* source_name, bool source_error) {
@@ -81,20 +81,20 @@ void SystemDisplay::drawStatusEnergy(const SystemState& state, const char* ip, c
 
     uint8_t duty_pct = (state.pwm_duty * 100) / 255;
 
-    // --- Row 1: GRID | Source (y=14) ---
+    // --- Row 1: GRID | Source (y=23) ---
     display_.setTextAlignment(TEXT_ALIGN_LEFT);
     snprintf(buf, sizeof(buf), "GRID: %.0f", state.power.grid_power_w);
-    display_.drawString(0, 14, buf);
+    display_.drawString(0, 23, buf);
 
     // Source name (cleaned/simplified) or TIMEOUT warning
     display_.setTextAlignment(TEXT_ALIGN_RIGHT);
     if (state.data_timeout) {
         // Blinking effect: show warning every other second
         if ((millis() / 500) % 2 == 0) {
-            display_.drawString(128, 14, "TIMEOUT!");
+            display_.drawString(128, 23, "TIMEOUT!");
         }
     } else if (source_error) {
-        display_.drawString(128, 14, "ERR");
+        display_.drawString(128, 23, "ERR");
     } else {
         String name = String(source_name);
         name.replace(" TCP", "");
@@ -103,20 +103,20 @@ void SystemDisplay::drawStatusEnergy(const SystemState& state, const char* ip, c
         name.replace(" SSE", "");
         name.replace(" RTU", "");
         if (name.length() > 10) name = name.substring(0, 10);
-        display_.drawString(128, 14, name);
+        display_.drawString(128, 23, name);
     }
 
-    // --- Row 2: HOUSE | PWM (y=26) ---
+    // --- Row 2: HOUSE | PWM (y=33) ---
     display_.setTextAlignment(TEXT_ALIGN_LEFT);
     snprintf(buf, sizeof(buf), "HOUSE: %.0f", house_power);
-    display_.drawString(0, 26, buf);
+    display_.drawString(0, 33, buf);
 
     display_.setTextAlignment(TEXT_ALIGN_RIGHT);
     snprintf(buf, sizeof(buf), "PWM: %d%%", duty_pct);
-    display_.drawString(128, 26, buf);
+    display_.drawString(128, 33, buf);
 
-    // --- Row 3: SUN + Bar (y=38) ---
-    int y_sun = 38;
+    // --- Row 3: SUN + Bar (y=43) ---
+    int y_sun = 43;
     display_.setTextAlignment(TEXT_ALIGN_LEFT);
     snprintf(buf, sizeof(buf), "SUN: %.0f", state.power.solar_production_w);
     display_.drawString(0, y_sun, buf);
@@ -133,12 +133,12 @@ void SystemDisplay::drawStatusEnergy(const SystemState& state, const char* ip, c
         if(fill > 0) display_.fillRect(bar_x + 1, bar_y + 1, fill, bar_h - 2);
     }
 
-    // --- Row 4: BAT | Mode (y=50) ---
+    // --- Row 4: BAT | Mode (y=53) ---
     const char* mode_str = "OFF";
     if (state.pwm_mode == LoadMode::AUTO) mode_str = "AUTO";
     else if (state.pwm_mode == LoadMode::MANUAL) mode_str = "MAN";
 
-    int y_bat = 50;
+    int y_bat = 53;
     display_.setTextAlignment(TEXT_ALIGN_LEFT);
     snprintf(buf, sizeof(buf), "BAT: %.0f%%", state.power.battery_soc);
     display_.drawString(0, y_bat, buf);
@@ -167,25 +167,25 @@ void SystemDisplay::drawStatusTemperatures(const SystemState& state, const char*
     bool any_error = state.sensors.water_sensor_error || state.sensors.triac_sensor_error || 
                      state.sensors.env_sensor_error || state.sensors.extra_sensor_error;
     
-    // --- Título (y=18) ---
+    // --- Título (y=23) ---
     display_.setTextAlignment(TEXT_ALIGN_CENTER);
     display_.setFont(ArialMT_Plain_10);
     if (any_error && ((millis() / 500) % 2 == 0)) {
-        display_.drawString(64, 18, "SENSOR ERROR!");
+        display_.drawString(64, 23, "SENSOR ERROR!");
     } else {
-        display_.drawString(64, 18, "TEMPERATURES");
+        display_.drawString(64, 23, "TEMPERATURES");
     }
     
-    // --- Water (y=32) ---
+    // --- Water (y=34) ---
     display_.setFont(ArialMT_Plain_10);
     display_.setTextAlignment(TEXT_ALIGN_LEFT);
-    display_.drawString(8, 32, "WATER:");
+    display_.drawString(8, 34, "WATER:");
     display_.setTextAlignment(TEXT_ALIGN_RIGHT);
     if (state.sensors.water_sensor_error) {
-        display_.drawString(120, 32, "ERR!");
+        display_.drawString(120, 34, "ERR!");
     } else {
         snprintf(buf, sizeof(buf), "%.1f C", state.sensors.temp_water);
-        display_.drawString(120, 32, buf);
+        display_.drawString(120, 34, buf);
     }
     
     // --- TRIAC (y=44) ---

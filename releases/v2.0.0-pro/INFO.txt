@@ -1,0 +1,44 @@
+========================================
+SolarDiverter PRO v2.0.0
+========================================
+
+Release Date: 2026-09-06
+Build: 2.0.0-pro-build1
+
+SECURITY RELEASE (hardening IoT)
+--------------------------------
+- CSRF protection: all POSTs require X-SolarDiverter header
+- Rate limiting: 25 req/s, 5s block
+- OTA requires web authentication + MD5 integrity (X-MD5)
+- Auth password: min 8 chars, required to enable auth
+- Input sanitization (XSS) on user-facing text fields
+- Setup AP protected with WPA2 (password: solardiverter)
+- /setup_config accepted only in SETUP (AP) mode
+- Secrets masked in boot config dump and API
+- See SECURITY.md for the full security model
+
+FIRMWARE INFO
+-------------
+Version: 2.0.0
+Flash Usage: ~89.5% of 1.50 MB (OTA: 2x 1.5 MB app partitions)
+Platform: ESP32 (Espressif32)
+Framework: Arduino
+
+SPIFFS INFO
+-----------
+Size: 917 504 bytes (896 KB)
+Partition: spiffs (Web UI files only, no config.json)
+
+FIRST BOOT BEHAVIOR
+-------------------
+After fresh install (erase_flash + write_flash):
+- Device creates WiFi AP: "SolarDiverter-Setup"
+- Password: solardiverter
+- Access: http://192.168.4.1
+- Configure WiFi in Setup tab
+- Device reboots and connects to your network
+- IMPORTANT: enable Web Authentication (System tab) — required for OTA
+
+CHANGES FROM v1.3.6
+--------------------
+See CHANGELOG.md (v2.0.0-pro section)

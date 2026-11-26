@@ -853,17 +853,19 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
     bool in_stabilization_period = (auto_high_release_ms > 0) && 
                                    ((millis() - auto_high_release_ms) < HIGH_RELEASE_STABILIZATION_MS);
     if (in_stabilization_period && g_config.pwm.mode == LoadMode::AUTO) {
-        // Check if there's excess available
-        if (available_excess > g_config.excess_power_threshold_w) {
+        // Check if there's excess available (rede a exportar mais que o setpoint)
+        // control_error = (-threshold) - grid_power > 0  <=>  grid_power < -threshold
+        if (grid_power < -g_config.excess_power_threshold_w) {
             // There's excess - ramp up gradually
             const int STAB_RAMP_STEP = 5;  // ~2% per cycle
             int new_duty = current_duty_ + STAB_RAMP_STEP;
             if (new_duty > g_config.pwm.max_duty) new_duty = g_config.pwm.max_duty;
             
-            // Limit to what we can safely consume
+            // Limit to what we can safely consume (erro residual sobre o setpoint)
             float rated_load_w = g_config.pwm.rated_load_w;
             if (rated_load_w < 100.0f) rated_load_w = 2000.0f;
-            float max_duty_for_excess = (available_excess / rated_load_w) * 255.0f;
+            float control_error = (-g_config.excess_power_threshold_w) - grid_power;
+            float max_duty_for_excess = (control_error / rated_load_w) * 255.0f;
             if (new_duty > (int)max_duty_for_excess) new_duty = (int)max_duty_for_excess;
             
             if (new_duty != current_duty_) {
@@ -942,9 +944,22 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
         // e.g., charging 1000W -> threshold becomes 50W + 100W = 150W
     }
     // ========== END BATTERY ADJUSTMENT BLOCK ==========
+
+    // ========== GRID SETPOINT CONTROL ==========
+    // O limiar é o alvo de potência da rede (grid target):
+    //   +150W -> garantir 150W de exportação (grid_power = -150)
+    //   0W    -> exportação zero (grid_power = 0)
+    //   -700W -> garantir 700W de importação (grid_power = +700)
+    // grid_power: positivo = importar, negativo = exportar.
+    // control_error > 0 => rede está a exportar demais / importar de menos => consumir MAIS
+    // control_error < 0 => rede está a importar demais => consumir MENOS
+    float grid_setpoint = -threshold;
+    float control_error = grid_setpoint - grid_power;
+    // ========== END GRID SETPOINT CONTROL ==========
     
     // Calculate deviation FIRST (needed for dynamic rate limiting)
-    float deviation = excess_power_ - threshold;
+    // deviation = erro de controlo baseado no setpoint da rede
+    float deviation = control_error;
     float abs_deviation = fabs(deviation);
     
     // ========== MIN_TEMP RAPID DESCENT MODE ==========
@@ -969,16 +984,12 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
         float rated_load_w = g_config.pwm.rated_load_w;
         if (rated_load_w < 100.0f) rated_load_w = 2000.0f;  // Default 2kW if not set
         
-        if (excess_power_ <= 0) {
-            // No excess / importing - go to min_duty (usually 0)
-            rapid_descent_target = g_config.pwm.min_duty;
-        } else if (excess_power_ < threshold) {
-            // Some excess but below threshold - go to min_duty
+        if (control_error <= 0) {
+            // Sem erro positivo (rede no setpoint ou a importar demais) - ir para min_duty
             rapid_descent_target = g_config.pwm.min_duty;
         } else {
-            // We have excess above threshold - calculate proportional duty
-            // duty_ratio = excess / rated_load
-            float duty_ratio = excess_power_ / rated_load_w;
+            // Erro positivo: rede a exportar demais / importar de menos - duty proporcional
+            float duty_ratio = control_error / rated_load_w;
             if (duty_ratio > 1.0f) duty_ratio = 1.0f;
             rapid_descent_target = (uint8_t)(duty_ratio * 255.0f);
             if (rapid_descent_target < g_config.pwm.min_duty) rapid_descent_target = g_config.pwm.min_duty;
@@ -1066,7 +1077,9 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
         if (rated_load_w < 100.0f) rated_load_w = 2000.0f;  // Fallback default
         
         if (abs_deviation > 200.0f && !slow_source && !block_pwm_increase && !peak_shaving_active_) {
-            float target_duty_f = ((excess_power_ - threshold) / rated_load_w) * 255.0f;
+            // control_error é o erro residual (o que falta consumir para atingir o
+            // setpoint da rede), por isso o duty alvo é incremental sobre o atual.
+            float target_duty_f = current_duty_ + (control_error / rated_load_w) * 255.0f;
             if (target_duty_f < 0) target_duty_f = 0;
             if (target_duty_f > g_config.pwm.max_duty) target_duty_f = g_config.pwm.max_duty;
             
@@ -1213,8 +1226,8 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
         effective_hysteresis = hysteresis * 2.0f;
     }
     
-    if (excess_power_ > (threshold + effective_hysteresis)) {
-        // Above target band - increase PWM to consume excess
+    if (control_error > effective_hysteresis) {
+        // Rede a exportar demais / importar de menos que o setpoint -> consumir MAIS
         if (new_duty < g_config.pwm.max_duty && !block_pwm_increase) {
             new_duty += step_up;
             if (new_duty > g_config.pwm.max_duty) new_duty = g_config.pwm.max_duty;
@@ -1223,8 +1236,8 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
             if (last_direction_ == 2) direction_changes_++;  // Was going down, now up
             last_direction_ = 1;
         }
-    } else if (excess_power_ < threshold) {
-        // Below target - decrease PWM to allow more export
+    } else if (control_error < -effective_hysteresis) {
+        // Rede a importar demais que o setpoint -> consumir MENOS
         if (new_duty > g_config.pwm.min_duty) {
             new_duty = (new_duty > step_down) ? (new_duty - step_down) : g_config.pwm.min_duty;
             
@@ -1236,7 +1249,7 @@ void LoadControl::update(float solar_production, float grid_power, float triac_t
         // In dead band - stable, reset direction tracking gradually
         if (direction_changes_ > 0) direction_changes_--;
     }
-    // When threshold <= excess <= threshold+effective_hysteresis: hold steady (dead band for stability)
+    // Dead band: |control_error| <= effective_hysteresis => manter duty (estabilidade)
 
     // ========== APPLY MIN_TEMP FLOOR ==========
     // Ensure PWM never goes below min_temp_floor_ (if active)

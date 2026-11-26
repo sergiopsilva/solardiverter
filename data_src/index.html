@@ -159,7 +159,7 @@
 
                         <!-- Resistência -->
                         <div class="flow-box flow-box-res" style="grid-area: resistencia;">
-                            <div class="res-header">♨️ <span data-i18n="flow_resistance">Resistência</span></div>
+                            <div class="res-header">♨️ <span data-i18n="flow_resistance">Resistência</span> <span id="flow-res-real-badge" style="display:none; background:#43a047; color:#fff; font-size:0.65rem; font-weight:600; padding:2px 6px; border-radius:10px; vertical-align:middle; letter-spacing:0.04em;">REAL</span></div>
                             <div class="res-content">
                                 <div class="res-bar-row">
                                     <span id="gauge-res-val" class="gauge-value">0 W</span>
@@ -253,6 +253,15 @@
                     </select>
                 </div>
 
+                <div class="form-group">
+                    <label for="onewire-pin">Pino OneWire da Sonda</label>
+                    <select id="onewire-pin">
+                        <option value="2" selected>GPIO 2</option>
+                        <option value="18">GPIO 18</option>
+                        <option value="19">GPIO 19</option>
+                        <option value="23">GPIO 23</option>
+                    </select>
+                </div>
 
                 <div class="form-group" id="sensor-env-group">
                     <label for="sensor-env" data-i18n="ambient_sensor">Sensor Ambiente</label>
@@ -1195,6 +1204,66 @@
                     <button type="submit" class="btn btn-primary" style="margin-top: 20px;" data-i18n="save_meters">Guardar Configuração</button>
                 </form>
             </section>
+
+            <!-- Load Meter — Shelly Plug/1PM em série com a carga -->
+            <section class="card" id="load-meter-section">
+                <h2>🔌 <span data-i18n="load_meter_title">Medidor de Carga Real</span></h2>
+                <p style="margin-bottom:15px; color:#666;" data-i18n="load_meter_desc">
+                    Ligue um <strong>Shelly Plug ou 1PM (Gen1/Gen2/Gen3)</strong> em série com o diverter/resistência
+                    para medir a potência real consumida, em vez de usar a estimativa calculada pelo PWM.
+                </p>
+
+                <form id="load-meter-form">
+                    <div class="form-group checkbox">
+                        <input type="checkbox" id="load_meter_enabled" name="load_meter_enabled"
+                               onchange="document.getElementById('load-meter-fields').style.display = this.checked ? '' : 'none'">
+                        <label for="load_meter_enabled" data-i18n="load_meter_enable">Ativar medidor de carga externo</label>
+                    </div>
+
+                    <div id="load-meter-fields" style="display:none; margin-top:10px;">
+                        <div class="form-group">
+                            <label for="load_meter_ip" data-i18n="load_meter_ip_label">Endereço IP do medidor</label>
+                            <input type="text" id="load_meter_ip" name="load_meter_ip" placeholder="192.168.1.XX"
+                                   pattern="^(\d{1,3}\.){3}\d{1,3}$">
+                            <p class="hint" data-i18n="load_meter_ip_hint">IP local do Shelly. Suporta Gen1 (<code>/status</code>) e Gen2/Gen3 (<code>/rpc/Shelly.GetStatus</code>) automaticamente.</p>
+                        </div>
+
+                        <div style="background:#fff8e1; padding:12px; border-left:3px solid #fb8c00; border-radius:4px; margin-top:8px;">
+                            <h4 style="margin:0 0 8px 0; font-size:0.95rem; color:#bf360c;" data-i18n="load_meter_auth_title">Autenticação (opcional)</h4>
+                            <p class="hint" style="margin-bottom:8px;" data-i18n="load_meter_auth_hint">
+                                <strong>Gen2/Gen3</strong>: utilizador é <code>admin</code>; basta a palavra-passe.<br>
+                                <strong>Gen1</strong>: não suporta autenticação Basic — deixe em branco e desactive a autenticação no Shelly.
+                            </p>
+                            <div class="form-group" style="margin-bottom:8px;">
+                                <label for="load_meter_username" data-i18n="load_meter_user">Utilizador</label>
+                                <input type="text" id="load_meter_username" name="load_meter_username" placeholder="admin">
+                            </div>
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label for="load_meter_password" data-i18n="load_meter_pass">Palavra-passe</label>
+                                <div class="password-wrapper">
+                                    <input type="password" id="load_meter_password" name="load_meter_password" placeholder="Palavra-passe do Shelly">
+                                    <button type="button" class="btn-toggle-pw" onclick="togglePassword('load_meter_password', this)" title="Mostrar/ocultar">👁</button>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <button type="submit" class="btn btn-primary" style="margin-top:14px;" data-i18n="load_meter_save">Guardar Medidor</button>
+                </form>
+
+                <!-- Leitura em tempo real — fora do form, visível quando ativo -->
+                <div id="load-meter-live" style="display:none; margin-top:16px; padding:14px 16px; background:#e8f5e9; border-radius:8px; border-left:4px solid #43a047; align-items:center; gap:12px; flex-wrap:wrap;">
+                    <span style="font-size:1.5rem;">⚡</span>
+                    <div>
+                        <div style="font-size:0.78rem; color:#555; text-transform:uppercase; letter-spacing:0.05em;" data-i18n="load_meter_reading">Leitura actual</div>
+                        <div style="font-size:1.6rem; font-weight:700; color:#2e7d32; line-height:1.1;">
+                            <span id="load-meter-power">--</span> <span style="font-size:1rem; font-weight:400;">W</span>
+                        </div>
+                    </div>
+                    <span style="margin-left:auto; background:#43a047; color:#fff; font-size:0.75rem; font-weight:600; padding:3px 9px; border-radius:12px; letter-spacing:0.04em;">REAL</span>
+                </div>
+            </section>
             
         </div>
 
@@ -1593,6 +1662,10 @@
                     <tr style="border-bottom: 1px solid #eee;">
                         <td style="padding: 12px 0; color: #666;" data-i18n="about_build">Build</td>
                         <td style="padding: 12px 0;" id="about-build">-</td>
+                    </tr>
+                    <tr style="border-bottom: 1px solid #eee;">
+                        <td style="padding: 12px 0; color: #999; font-size: 0.85em;">Build Nº</td>
+                        <td style="padding: 12px 0; font-family: monospace; font-size: 0.85em; color: #555; font-weight: bold;" id="about-build-number">-</td>
                     </tr>
                     <tr style="border-bottom: 1px solid #eee;">
                         <td style="padding: 12px 0; color: #666;" data-i18n="about_author">Autor</td>

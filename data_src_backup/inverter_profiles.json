@@ -24,11 +24,11 @@
         },
         {
           "id": "shelly_pro_3em",
-          "name": "Shelly Pro 3EM (Gen2)",
+          "name": "Shelly Pro 3EM (Gen2/Gen3)",
           "type": "shelly_pro_http",
           "tested": true,
           "supports_battery": false,
-          "hint": "Shelly Pro 3EM Gen2. API RPC em /rpc/EM.GetStatus?id=0"
+          "hint": "Shelly Pro 3EM Gen2/Gen3. Usa /rpc/Shelly.GetStatus com detecção automática de formato: EM (a_act_power/b_act_power/c_act_power) e EM1 (em1:0/em1:1/em1:2 act_power)."
         },
         {
           "id": "shelly_pro_em50",
@@ -704,21 +704,37 @@
             "grid_power": 36156,
             "pv_power": "36100-36101"
           },
-          "hint": "[TESTING] Ai-logger Solplanet. Lê potência total de todos os inversores + contador SDM630. Porta padrão: 9999. Slave ID: 239."
+          "hint": "[TESTING] Ai-logger Solplanet via Modbus TCP. Porta: 9999, Slave ID: 239. ATENÇÃO: Utilizadores reportam que a maioria dos registos devolve 0 via TCP — se não funcionar, use ligação RS-485 directa."
         },
         {
-          "id": "solplanet_single",
-          "name": "Inversor Individual (via Ai-logger)",
+          "id": "solplanet_direct",
+          "name": "Ligação Directa RS-485 (via adaptador TCP)",
           "type": "solplanet_tcp",
           "tested": false,
           "supports_battery": false,
-          "port": 9999,
-          "default_modbus_id": 3,
+          "port": 502,
+          "default_modbus_id": 1,
           "registers": {
-            "grid_power": 36156,
+            "grid_power": 1111,
             "pv_power": "1370-1371"
           },
-          "hint": "[TESTING] Inversor Solplanet individual via Ai-logger. Altere o Modbus ID para o endereço do seu inversor (3-32 para COM1)."
+          "hint": "[TESTING] Inversor Solplanet via RS-485 directo (Slave ID 1, 9600 8N1). Usa adaptador RS485-to-TCP (ex: Elfin-EW11, porta 502). PV reg 1370 = potência AC total. Rede reg 1111 = SDM630 externo."
+        },
+        {
+          "id": "solplanet_hybrid",
+          "name": "Inversor Híbrido com Bateria (RS-485)",
+          "type": "solplanet_tcp",
+          "tested": false,
+          "supports_battery": true,
+          "port": 502,
+          "default_modbus_id": 1,
+          "registers": {
+            "grid_power": 1111,
+            "pv_power": "1370-1371",
+            "soc": 1621,
+            "battery_power": "1618-1619"
+          },
+          "hint": "[TESTING] Inversor híbrido Solplanet/AISWEI com bateria (ex: Force H3) via RS-485. Slave ID 1, 9600 8N1. SOC: reg 1621 (%). Potência bateria: reg 1618 (int32, W). Rede: reg 1111 SDM630. PV: reg 1370."
         }
       ]
     }

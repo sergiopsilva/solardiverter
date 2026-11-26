@@ -112,6 +112,7 @@ public:
         success &= setFloat(handle, "min_temp_w", config.min_temp_water);
         success &= setFloat(handle, "min_temp_hys", config.min_temp_hysteresis);
         success &= setU8(handle, "min_temp_pwm", config.min_temp_pwm);
+        success &= setU8(handle, "min_temp_ovr", config.min_temp_override_all ? 1 : 0);
         
         // === Temp Band AUTO ===
         success &= setU8(handle, "atb_en", config.auto_temp_band_enabled ? 1 : 0);
@@ -258,6 +259,9 @@ public:
         getFloat(handle, "min_temp_w", config.min_temp_water);
         getFloat(handle, "min_temp_hys", config.min_temp_hysteresis);
         getU8(handle, "min_temp_pwm", config.min_temp_pwm);
+        uint8_t min_temp_ovr = 1;  // default ON
+        getU8(handle, "min_temp_ovr", min_temp_ovr);
+        config.min_temp_override_all = (min_temp_ovr != 0);
         
         // === Temp Band AUTO ===
         uint8_t atb_en = 0;

@@ -79,6 +79,7 @@ private:
     bool thermal_cutoff_active_ = false;
     
     bool schedule_active_ = false;
+    bool schedule_heating_ = false;        // True se schedule ativo está a aquecer (duty > 0), false se parado por Tmax
     
     // Battery priority anti-oscillation
     float battery_power_avg_ = 0.0f;       // Exponential moving average

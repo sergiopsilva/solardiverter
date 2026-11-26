@@ -73,6 +73,7 @@ private:
                         consecutive_failures_ = 0;
                     } else {
                         Serial.println("[Shelly] JSON format mismatch (no emeters)");
+                        consecutive_failures_++;
                     }
                 } else {
                     Serial.print("[Shelly] JSON Error: ");
