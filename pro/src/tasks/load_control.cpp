@@ -2353,10 +2353,14 @@ void LoadControl::applyDutyAll() {
 
     // Per-channel min_temp force (post-process): runs in BOTH legacy and cascade.
     // Hysteresis state for min temp (latched once forced, releases above min+hys)
+    // FIX (build 17+): modo global OFF desliga TUDO, incluindo a segurança de
+    // temperatura mínima por canal. Antes, o min_temp forçava o aquecimento mesmo
+    // com o sistema em OFF (sintoma: "em OFF, chegou à temp mínima e aqueceu a 100%").
+    bool global_off = (g_config.pwm.mode == LoadMode::OFF);
     static bool ch_min_force[4] = {false,false,false,false};
     for (uint8_t i = 0; i < 4; i++) {
         const PWMChannelConfig& ch = cfg.channels[i];
-        if (!ch.enabled || !ch.temp_min_enabled) { ch_min_force[i] = false; continue; }
+        if (!ch.enabled || !ch.temp_min_enabled || global_off) { ch_min_force[i] = false; continue; }
         if (ch_hot[i]) { ch_min_force[i] = false; continue; } // safety > min force
         float t = resolveChannelTempC(ch.temp_sensor_role);
         if (isnan(t)) { ch_min_force[i] = false; continue; }
@@ -2393,13 +2397,14 @@ void LoadControl::applyDutyAll() {
                                     (schedule_target_channel_ < 0 || (uint8_t)schedule_target_channel_ == i);
 
         // Banda só atua no modo estipulado: manual_band → MANUAL, auto_band → AUTO
+        // FIX (build 17+): modo global OFF desliga TUDO, incluindo bandas por canal.
         bool use_band = false;
         float bmin = 0.0f, bmax = 0.0f;
-        if (ch.manual_band_enabled && ch.mode == LoadMode::MANUAL) {
+        if (!global_off && ch.manual_band_enabled && ch.mode == LoadMode::MANUAL) {
             use_band = true;
             bmin = ch.manual_band_min_C;
             bmax = ch.manual_band_max_C;
-        } else if (ch.auto_band_enabled && ch.mode == LoadMode::AUTO) {
+        } else if (!global_off && ch.auto_band_enabled && ch.mode == LoadMode::AUTO) {
             use_band = true;
             bmin = ch.auto_band_min_C;
             bmax = ch.auto_band_max_C;
